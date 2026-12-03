@@ -609,11 +609,17 @@ def enriquecimento(demonstrativos):
 
             # Benefícios que recebo de outras formas, tangíveis e intangíveis
             Benefícios:
-                - 3179a Vale                   # valor fabricado a partir de '3179 VA - DESCONTO'
                 - 3913a Contrib.Patrocinadora  # valor fabricado a partir de '3913 Contrib.Patrocinadora'
                 - 1330a FGTS                   # valor fabricado a partir de '1330 FGTS RecMes - Remun' e '1331 FGTS RecMes - 13Sal'
                 - 999 Carro
                 - 888 Plano de saúde
+
+
+
+            # Benefícios que recebo em dinheiro mas que não fazem parte do salário em si
+            Benefícios líquidos:
+                - 3259 AJUDA DE CUSTO HOME OFFICE
+                - 3179a Vale                   # valor fabricado a partir de '3179 VA - DESCONTO'
 
 
 
@@ -625,7 +631,6 @@ def enriquecimento(demonstrativos):
                 - 1611 Horas Extras 110%
                 - 2820 Adiant Quinzenal
                 - 2821 Adiant Quinzenal
-                - 3259 AJUDA DE CUSTO HOME OFFICE
                 - 0508 13º Salário - Adiantamento
         """
         )
@@ -752,6 +757,7 @@ def sumario(contabilidade,mensal=True,format=True):
             - Bruto Total
             - Bruto
             - Horas extras
+            - Benefícios líquidos
             - Benefícios
             - Alocações
             - Co-participações
@@ -785,8 +791,8 @@ def sumario(contabilidade,mensal=True,format=True):
         # Now compute useful user values
         .assign(
             **{
-                'Depósito Bancário':    lambda table: table['Bruto'] + table['Horas extras'] + table['Alocações'] + table['Co-participações'] + table['Impostos'],
-                'Bruto Total':          lambda table: table['Bruto'] + table['Horas extras'] + (-table['Alocações']) + table['Benefícios'],
+                'Depósito Bancário':    lambda table: table['Bruto'] + table['Horas extras'] + table['Benefícios líquidos'] + table['Alocações'] + table['Co-participações'] + table['Impostos'],
+                'Bruto Total':          lambda table: table['Bruto'] + table['Horas extras'] + table['Benefícios líquidos'] + table['Benefícios'],
                 'Ganho Real':           lambda table: table['Bruto Total'] + table['Co-participações'] + table['Impostos'],
             }
         )
@@ -821,7 +827,7 @@ def sumario(contabilidade,mensal=True,format=True):
     )
 
 
-def medias_mensais_anualizadas(mensal):
+def medias_mensais_anualizadas(mensal,format=True):
     years = (
         mensal
         .set_index(mensal.index.to_period('M'))
@@ -856,6 +862,8 @@ def medias_mensais_anualizadas(mensal):
                                 'Horas extras',
                                 'Benefícios',
                                 'Benefícios 13M',
+                                'Benefícios líquidos',
+                                'Benefícios líquidos 13M',
                                 'Alocações',
                                 'Alocações 13M',
                                 'Co-participações',
@@ -1029,3 +1037,17 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+
+# Legendas:
+#     Bruto:               Salário bruto, o valor base negociado com sua empresa
+#     Horas extras:        Valores decorrentes de horas extras trabalhadas
+#     Benefícios:          Benefícios tangíveis e intangíveis como parte patrocinadora da previdência, FGTS, carro, plano de saúde
+#     Benefícios líquidos: Valores líquidos que não fazem parte do salário, como ajudas de custo e vale
+#     Bruto Total:         Salário bruto + horas extras + todos os tipos de benefícios
+#     Alocações:           Valores subtraídos do salário que vão para você mas não na sua conta bancária, como sua parte da previdência privada
+#     Co-participações:    Valores subtraídos do salário e que pagam por certos serviços como plano de saúde, parcela do vale etc
+#     Impostos:            IR, INSS
+#     Depósito Bancário:   Valores que efetivamente são depositados em sua conta bancária
+#     Ganho Real:          O bruto total menos impostos e co-participações
