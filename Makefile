@@ -1,5 +1,5 @@
 .PHONY: clean
 
 clean:
-	rm -rf *.pdf *.pkl *.xlsx *.png .ipynb_checkpoints __pycache__
+	rm -rf *.pdf *.pkl *.xlsx selenium-*.png *.log .ipynb_checkpoints __pycache__
 

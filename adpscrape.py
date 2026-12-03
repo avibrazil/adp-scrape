@@ -7,6 +7,7 @@ import atexit
 import io
 import types
 import argparse
+import logging
 import pathlib
 import base64
 import pickle
@@ -16,6 +17,7 @@ import logging
 import yaml
 import dotenv
 import bs4
+import pyperclip
 import pandas
 
 # Selenium Manager é necessário para baixar automaticamente o driver para
@@ -34,14 +36,14 @@ debug = False
 driver = None
 
 
-def get_browser_firefox():
+def get_browser_firefox(headless=False):
     global driver
+
+    wsize=(1280,1280)
 
     # Firefox apresentou problemas no login e não tem certas funções que usamos
     # para extrair PDF e HTTP com referer. Não use Firefox para esta aplicação.
     options = selenium.webdriver.firefox.options.Options()
-
-    # options.add_argument("--headless")
 
     # Esta instrumentação de geolocalização não funciona
     options.set_preference("geo.enabled", True)
@@ -49,6 +51,11 @@ def get_browser_firefox():
     options.set_preference("geo.prompt.testing", True)
     options.set_preference("geo.prompt.testing.allow", True)
     # options.set_preference("geo.wifi.uri", 'data:application/json , { "status": "OK", "accuracy ": 100.0, "location": { "lat": 18.975080, "lng": 72.825838, "latitude": 18.975080, "longitude": 72.825838, "accuracy": 100.0 } }')
+
+    if headless:
+        options.add_argument("--headless")
+        options.add_argument(f"--window-size={wsize[0]},{wsize[1]}")
+        # options.add_argument(f"--screen-info={{0,0 {wsize[0]}x{wsize[1]}}}")
 
     driver = selenium.webdriver.Firefox(options=options)
 
@@ -58,7 +65,7 @@ def get_browser_firefox():
 def get_browser_chrome(headless=False):
     global driver
 
-    wsize=(1280,720)
+    wsize=(1280,1280)
 
     # --- Configure Chromium ---
     service = selenium.webdriver.chrome.service.Service("/usr/bin/chromedriver")
@@ -89,6 +96,7 @@ def adp_url():
 
 
 def adp_login(driver,usuario,senha):
+    logging.debug("ADP login...")
     # Open the website
     driver.get(adp_url())
 
@@ -105,16 +113,27 @@ def adp_login(driver,usuario,senha):
             selenium.webdriver.common.by.By.CSS_SELECTOR,
             "#login-form_username"
         )
-        # .shadow_root
-        # .find_element(
-        #     selenium.webdriver.common.by.By.CSS_SELECTOR,
-        #     "input"
-        # )
+        .shadow_root
+        .find_element(
+            selenium.webdriver.common.by.By.CSS_SELECTOR,
+            "input"
+        )
     )
 
+    # pyperclip.copy(usuario)
     # username.click()
+    # username.send_keys(usuario)
+    # time.sleep(1)
+    # username.send_keys(selenium.webdriver.common.keys.Keys.CONTROL, 'a')
+    # time.sleep(1)
+    # username.send_keys(selenium.webdriver.common.keys.Keys.CONTROL, 'v')
+    # time.sleep(1)
+
     # for c in usuario:
+    #     username.click()
+    #     time.sleep(1)
     #     username.send_keys(c)
+    #     time.sleep(1)
     username.send_keys(usuario)
     username.send_keys(selenium.webdriver.common.keys.Keys.ENTER)
 
@@ -123,7 +142,7 @@ def adp_login(driver,usuario,senha):
     driver.implicitly_wait(3)
 
     if debug:
-        driver.save_screenshot("selenium-login.png")
+        driver.save_screenshot("selenium-user.png")
 
     password = (
         driver
@@ -131,18 +150,43 @@ def adp_login(driver,usuario,senha):
             selenium.webdriver.common.by.By.CSS_SELECTOR,
             "#login-form_password"
         )
+        .shadow_root
+        .find_element(
+            selenium.webdriver.common.by.By.CSS_SELECTOR,
+            "input"
+        )
     )
 
-    password.send_keys(senha)
+    # (
+    #     selenium.webdriver.common.action_chains
+    #     .ActionChains(driver) \
+    #     .click(password) \
+    #     .send_keys(senha) \
+    #     .perform()
+    # )
 
-    # time.sleep(3)
+    # (
+    #     selenium.webdriver.common.action_chains
+    #     .ActionChains(driver) \
+    #     .click(password) \
+    #     .send_keys(selenium.webdriver.common.keys.Keys.ENTER) \
+    #     .perform()
+    # )
 
-    password.send_keys(selenium.webdriver.common.keys.Keys.ENTER)
+    for c in senha:
+        password.send_keys(c)
+        time.sleep(0.6)
+    # password.click()
+    # password.send_keys(selenium.webdriver.common.keys.Keys.CONTROL, 'a')
+    # password.send_keys(senha)
+    # time.sleep(1)
 
-    if debug:
-        driver.save_screenshot("selenium-login2.png")
+    # time.sleep(2)
 
     # Opção 1: Press ENTER to login
+    password.send_keys(selenium.webdriver.common.keys.Keys.ENTER)
+
+    # Opção 1.1: Press ENTER to login (outra forma)
     # selenium.webdriver.common.action_chains.ActionChains(driver).send_keys(selenium.webdriver.common.keys.Keys.ENTER).perform()
 
     # Opção 2: 3 tabs para posicinar foco no botão Entrar
@@ -151,21 +195,22 @@ def adp_login(driver,usuario,senha):
     # selenium.webdriver.common.action_chains.ActionChains(driver).send_keys(selenium.webdriver.common.keys.Keys.TAB).perform()
     # selenium.webdriver.common.action_chains.ActionChains(driver).send_keys(selenium.webdriver.common.keys.Keys.ENTER).perform()
 
-    # Opção 2: Click no botão "Entrar"
-    # (
+    # Opção 3: Click no botão "Entrar"
+    # submit=(
     #     driver
     #     .find_element(
     #         selenium.webdriver.common.by.By.CSS_SELECTOR,
     #         "sdf-button#signBtn"
     #     )
-    #     .click()
     # )
+    # selenium.webdriver.common.action_chains.ActionChains(driver).move_to_element(submit).click().perform()
 
+    if debug:
+        driver.save_screenshot("selenium-password.png")
 
 
 def adp_go_demonstrativos(driver):
-    if debug:
-        driver.save_screenshot("selenium-links.png")
+    logging.debug("Listando demonstrativos...")
 
     # Espera o frame correto ficar disponível
     (
@@ -177,6 +222,9 @@ def adp_go_demonstrativos(driver):
             )
         )
     )
+
+    if debug:
+        driver.save_screenshot("selenium-demonstrativos.png")
 
     # Acha o link que leva aos demonstrativos
     demonstrativos=(
@@ -211,6 +259,8 @@ def adp_go_demonstrativos(driver):
 
 
 def adp_iterate_demonstrativos(driver,start_year):
+    logging.debug("Iterando demonstrativos...")
+
     demonstrativos=list()
 
     driver.switch_to.default_content()
@@ -228,7 +278,7 @@ def adp_iterate_demonstrativos(driver,start_year):
     )
 
     if debug:
-        driver.save_screenshot("selenium-demonstrativos.png")
+        driver.save_screenshot("selenium-demonstrativos-iter.png")
 
     # Continua a saga até o frame correto
     container=(
@@ -321,6 +371,8 @@ def adp_iterate_demonstrativos(driver,start_year):
                     pagamento    = datetime.datetime.strptime(cols[3].text.strip(), '%d/%m/%Y').date(),
                 ))
 
+                logging.debug("Encontrado demonstrativo pago em %s", demonstrativos[-1].pagamento)
+
     # Com os metadados de cada demonstrativo disponíveis, vamos extrair cada
     # demonstrativo em sí, acessando sua URL específica
     header_referer = dict(headers=dict(Referer=adp_url()))
@@ -346,6 +398,8 @@ def adp_iterate_demonstrativos(driver,start_year):
             )
         except selenium.common.exceptions.NoSuchElementException:
             pass
+
+        logging.debug("Extrai dados do demonstrativo pago em %s", demonstrativo.pagamento)
 
         # Extrai versão PDF da página
         demonstrativo.pdf = base64.b64decode(
@@ -516,7 +570,8 @@ def contabilidade_total(demonstrativos):
 def enriquecimento(demonstrativos):
     """
     Categoriza cada tipo de conta e adiciona contas virtuais, demonstrativo
-    por demonstrativo. Vou mostrar um warning para contas que não consegui categorizar.
+    por demonstrativo. Vou mostrar um warning para contas que não consegui
+    categorizar.
     """
     categorias = types.SimpleNamespace(
         yaml.safe_load("""
@@ -571,6 +626,7 @@ def enriquecimento(demonstrativos):
                 - 2820 Adiant Quinzenal
                 - 2821 Adiant Quinzenal
                 - 3259 AJUDA DE CUSTO HOME OFFICE
+                - 0508 13º Salário - Adiantamento
         """
         )
     )
@@ -765,6 +821,67 @@ def sumario(contabilidade,mensal=True,format=True):
     )
 
 
+def medias_mensais_anualizadas(mensal):
+    years = (
+        mensal
+        .set_index(mensal.index.to_period('M'))
+        .resample('Y')
+    )
+
+    return (
+        pandas.concat(
+            [
+                pandas.DataFrame(
+                    years.get_group(year)
+                    .apply('mean')
+                )
+                .T
+                .assign(
+                    meses=years.get_group(year).shape[0],
+                )
+                .set_index(pandas.Index([f'{year} ({years.get_group(year).shape[0]}m)']))
+                .pipe(
+                    lambda group:
+                        group.assign(
+                            **{
+                                f'{col} 13M': group[col]*group.meses/(group.meses+1)
+                                for col in group.columns if col not in ['meses', 'Horas extras', 'Co-participações', 'Depósito Bancário', 'Ganho Real']
+                            }
+                        )[
+                            [
+                                'Bruto Total',
+                                'Bruto Total 13M',
+                                'Bruto',
+                                'Bruto 13M',
+                                'Horas extras',
+                                'Benefícios',
+                                'Benefícios 13M',
+                                'Alocações',
+                                'Alocações 13M',
+                                'Co-participações',
+                                'Impostos',
+                                'Impostos 13M',
+                                'Depósito Bancário',
+                                'Ganho Real',
+                            ]
+                        ] if years.get_group(year).tail(1).index[0].month== 12 else group
+                )
+                for year in years.groups.keys()
+            ]
+        )
+        .drop(columns=["meses"])
+        .T
+        .rename_axis('Média mensal')
+        .pipe(
+            lambda table: (
+                table.style.format('R$ {:,.2f}')
+                if format else table
+            )
+        )
+
+    )
+
+
 
 def save_pickle(demonstrativos, folder=pathlib.Path()):
     with (folder / 'demonstrativos.pkl').open('wb') as f:
@@ -786,10 +903,13 @@ def save_xls(demonstrativos, folder=pathlib.Path()):
 
     sumario_mensal = sumario(contabilidade,mensal=True,format=True)
 
+    medias_mensais = medias_mensais_anualizadas(sumario_mensal.data,format=True)
+
     with pandas.ExcelWriter(folder / "sumário.xlsx") as writer:
         contabilidade.to_excel(  sheet_name="Contabilidade detalhada",     freeze_panes=(1,1), excel_writer=writer, index=False)
         sumario_parcial.to_excel(sheet_name="Sumário por demonstrativo",   freeze_panes=(1,1), excel_writer=writer)
         sumario_mensal.to_excel( sheet_name="Sumário mensal",              freeze_panes=(1,1), excel_writer=writer)
+        medias_mensais.to_excel( sheet_name="Médias mensais anualizadas",  freeze_panes=(1,1), excel_writer=writer)
 
 
 
@@ -878,6 +998,8 @@ def main():
 
     args=cli_args()
     debug=args.debug
+    logging.basicConfig(level=logging.DEBUG if debug else logging.WARNING)
+    logging.getLogger("urllib3.connectionpool").setLevel(logging.WARNING)
 
     # Garante morte do browser mesmo em situação de excessão
     atexit.register(kill_browser)
