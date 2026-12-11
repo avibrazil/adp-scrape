@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sumário financeiro</title>
+<script src="https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<style>
+  :root { color-scheme: light; --ink:#202938; --muted:#667085; --line:#e5e9f0; --accent:#315cba; --bg:#f5f7fb; }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:1500px; margin:0 auto; padding:32px 24px 64px; }
+  header { margin-bottom:26px }
+  h1 { margin:0 0 6px; font-size:clamp(25px,4vw,34px); letter-spacing:-.03em }
+  .intro { color:var(--muted); margin:0 }
+  .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:22px 0 28px; }
+  .file-label,.reload { border:0; border-radius:9px; padding:10px 15px; background:var(--accent); color:white; font:inherit; font-weight:650; cursor:pointer; }
+  .reload { background:#e8edf8; color:#294d9b }
+  input[type=file] { display:none }
+  #status { color:var(--muted); font-size:13px }
+  .section { background:white; border:1px solid var(--line); border-radius:14px; margin:18px 0 24px; overflow:hidden; box-shadow:0 3px 12px #1c2c4810; }
+  .section-head { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:17px 20px; border-bottom:1px solid var(--line); }
+  h2 { margin:0; font-size:19px; letter-spacing:-.015em }
+  .copy { flex:none; border:1px solid #cbd5e7; border-radius:8px; padding:8px 12px; background:white; color:#294d9b; font:600 13px system-ui,sans-serif; cursor:pointer; }
+  .copy:hover { background:#f0f4fc }
+  .copy:active { transform:translateY(1px) }
+  .table-wrap { overflow:auto; max-width:100% }
+  table { border-collapse:separate; border-spacing:0; width:100%; min-width:max-content; font-variant-numeric:tabular-nums; }
+  th,td { text-align:left; padding:10px 14px; border-bottom:1px solid #edf0f5; white-space:nowrap; }
+  th { position:sticky; top:0; z-index:1; background:#f8f9fc; color:#526078; font-size:12px; font-weight:700; letter-spacing:.025em; }
+  td.numeric { text-align:right; }
+  tbody tr:last-child td { border-bottom:0 }
+  tbody tr:hover { background:#f8faff }
+  .empty { padding:20px; color:var(--muted) }
+  .error { color:#b42318 }
+  @media(max-width:600px) { main{padding:22px 12px 44px}.section-head{padding:14px;align-items:flex-start}th,td{padding:9px 11px} }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Sumário financeiro</h1>
+    <p class="intro">Tabelas geradas a partir de <code>sumário.yaml</code>. Valores monetários são exibidos em reais.</p>
+  </header>
+  <div class="toolbar">
+    <label class="file-label" for="file">Abrir sumário.yaml</label>
+    <input id="file" type="file" accept=".yaml,.yml,.txt">
+    <button class="reload" id="reload" type="button">Recarregar sumário.yaml</button>
+    <span id="status" role="status">Tentando carregar sumário.yaml da mesma pasta…</span>
+  </div>
+  <div id="content"></div>
+</main>
+<script>
+(() => {
+  "use strict";
+  const moneyColumns = new Set([
+    "Bruto Total", "Bruto", "Horas extras", "Benefícios líquidos",
+    "Benefícios", "Alocações", "Co-participações", "Impostos",
+    "Depósito Bancário", "Ganho Real", "valor"
+  ]);
+  const moneyFormat = new Intl.NumberFormat("pt-BR", {
+    minimumFractionDigits: 2, maximumFractionDigits: 2
+  });
+  const content = document.getElementById("content");
+  const status = document.getElementById("status");
+
+  function parseEmbeddedCsv(text) {
+    const result = Papa.parse(String(text).replace(/\r\n/g, "\n").replace(/\r/g, "\n"), {
+      skipEmptyLines: "greedy"
+    });
+    if (result.errors.length) {
+      throw new Error(result.errors[0].message);
+    }
+    return result.data.map(row => row.map(value => String(value ?? "").trim()));
+  }
+
+  function displayValue(value, header, sectionTitle) {
+    const isMoney = sectionTitle === "Médias mensais anualizadas" || moneyColumns.has(header);
+    if (isMoney && value !== "" && Number.isFinite(Number(value))) {
+      return "R$ " + moneyFormat.format(Number(value));
+    }
+    return value;
+  }
+
+  function makeSection(title, csvText) {
+    const rows = parseEmbeddedCsv(csvText);
+    const section = document.createElement("section");
+    section.className = "section";
+
+    const head = document.createElement("div");
+    head.className = "section-head";
+    const heading = document.createElement("h2");
+    heading.textContent = title;
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "copy";
+    copy.textContent = "Copiar para Google Sheets";
+    copy.addEventListener("click", async () => {
+      // Clipboard receives the original, unformatted CSV cell values as TSV.
+      const tsv = rows.map(row => row.join("\t")).join("\n");
+      try {
+        await navigator.clipboard.writeText(tsv);
+        copy.textContent = "Copiado!";
+        setTimeout(() => copy.textContent = "Copiar para Google Sheets", 1600);
+      } catch (err) {
+        // Fallback for browsers without Clipboard API permission.
+        const area = document.createElement("textarea");
+        area.value = tsv;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        const ok = document.execCommand("copy");
+        area.remove();
+        copy.textContent = ok ? "Copiado!" : "Não foi possível copiar";
+        setTimeout(() => copy.textContent = "Copiar para Google Sheets", 1800);
+      }
+    });
+    head.append(heading, copy);
+    section.appendChild(head);
+
+    if (!rows.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "Tabela vazia.";
+      section.appendChild(empty);
+      return section;
+    }
+
+    const headers = rows[0];
+    const table = document.createElement("table");
+    const thead = document.createElement("thead");
+    const headerRow = document.createElement("tr");
+    headers.forEach(label => {
+      const th = document.createElement("th");
+      th.textContent = label;
+      headerRow.appendChild(th);
+    });
+    thead.appendChild(headerRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    rows.slice(1).forEach(row => {
+      const tr = document.createElement("tr");
+      headers.forEach((header, index) => {
+        const value = row[index] ?? "";
+        const td = document.createElement("td");
+        td.textContent = displayValue(value, header, title);
+        if (moneyColumns.has(header) || title === "Médias mensais anualizadas") td.className = "numeric";
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    const wrap = document.createElement("div");
+    wrap.className = "table-wrap";
+    wrap.appendChild(table);
+    section.appendChild(wrap);
+    return section;
+  }
+
+  function render(yamlText, sourceName) {
+    if (typeof jsyaml === "undefined" || typeof Papa === "undefined") {
+      throw new Error("Não foi possível carregar js-yaml ou Papa Parse. Verifique sua conexão com a internet.");
+    }
+    const data = jsyaml.load(yamlText);
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new Error("O YAML precisa conter um objeto com uma entrada por tabela.");
+    }
+    content.replaceChildren();
+    Object.entries(data).forEach(([title, csvText]) => {
+      if (typeof csvText === "string") content.appendChild(makeSection(title, csvText));
+    });
+    status.textContent = `Carregado: ${sourceName} · ${Object.keys(data).length} seções`;
+  }
+
+  async function loadDefault() {
+    status.textContent = "Tentando carregar sumário.yaml da mesma pasta…";
+    try {
+      const response = await fetch("./sumário.yaml", { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      render(await response.text(), "sumário.yaml");
+    } catch (error) {
+      status.textContent = "Selecione sumário.yaml acima (necessário ao abrir o HTML diretamente como arquivo).";
+    }
+  }
+
+  document.getElementById("file").addEventListener("change", async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try { render(await file.text(), file.name); }
+    catch (error) { status.textContent = error.message; status.className = "error"; }
+  });
+  document.getElementById("reload").addEventListener("click", loadDefault);
+  loadDefault();
+})();
+</script>
+</body>
+</html>
