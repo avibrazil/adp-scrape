@@ -11,6 +11,7 @@ import logging
 import pathlib
 import base64
 import pickle
+import gzip
 import urllib
 import logging
 
@@ -267,7 +268,7 @@ def adp_iterate_demonstrativos(driver,start_year):
 
     # Espera o frame correto estar disponível e entra nele
     (
-    	selenium.webdriver.support.ui.WebDriverWait(driver, 15)
+        selenium.webdriver.support.ui.WebDriverWait(driver, 15)
         .until(
             selenium.webdriver.support
             .expected_conditions
@@ -299,7 +300,7 @@ def adp_iterate_demonstrativos(driver,start_year):
     )
 
     (
-    	selenium.webdriver.support.ui.WebDriverWait(driver, 15).until(
+        selenium.webdriver.support.ui.WebDriverWait(driver, 15).until(
             selenium.webdriver.support
             .expected_conditions
             .frame_to_be_available_and_switch_to_it(container)
@@ -590,7 +591,8 @@ def enriquecimento(demonstrativos):
                 - 5560 INSS
                 - 9960 INSS 13Salário
                 - 5500 IR Retido
-
+                - 5250 IR Retido 13Sal
+                - 5550 IR Retido Par Lucros
 
 
             # Horas extras
@@ -610,7 +612,8 @@ def enriquecimento(demonstrativos):
             # Benefícios que recebo de outras formas, tangíveis e intangíveis
             Benefícios:
                 - 3913a Contrib.Patrocinadora  # valor fabricado a partir de '3913 Contrib.Patrocinadora'
-                - 1330a FGTS                   # valor fabricado a partir de '1330 FGTS RecMes - Remun' e '1331 FGTS RecMes - 13Sal'
+                - 1330a FGTS RecMes - Remun    # valor fabricado a partir de '1330 FGTS RecMes - Remun'
+                - 1331a FGTS RecMes - 13Sal    # valor fabricado a partir de '1331 FGTS RecMes - 13Sal'
                 - 999 Carro
                 - 888 Plano de saúde
 
@@ -627,11 +630,14 @@ def enriquecimento(demonstrativos):
             Bruto:
                 - 0010 Salário Base
                 - 0502 DSR (H.E./Adic.Not.)
-                - 0512 13º Salário - 2ª Parcela
                 - 1611 Horas Extras 110%
                 - 2820 Adiant Quinzenal
                 - 2821 Adiant Quinzenal
+                - 0512 13º Salário - 2ª Parcela
                 - 0508 13º Salário - Adiantamento
+                - 0514 Desc. 13º Salário - Adiantamento
+                - 0517 13º Salário - Média
+                - 3066 PLR
         """
         )
     )
@@ -672,7 +678,7 @@ def enriquecimento(demonstrativos):
                         .query("conta.isin(['1330 FGTS RecMes - Remun','1331 FGTS RecMes - 13Sal'])")
                         .assign(
                             demonstrativo=lambda table: table.demonstrativo.str.replace(' (outros)', ''),
-                            conta='1330a FGTS',
+                            conta=lambda table: table.conta.str[:4] + 'a' + table.conta.str[4:],
                             valor=lambda table: table.valor * -1,
                         )
                     )
@@ -877,7 +883,7 @@ def medias_mensais_anualizadas(mensal,format=True):
                 for year in years.groups.keys()
             ]
         )
-        .drop(columns=["meses"])
+        # .drop(columns=["meses"])
         .T
         .rename_axis('Média mensal')
         .pipe(
@@ -892,8 +898,21 @@ def medias_mensais_anualizadas(mensal,format=True):
 
 
 def save_pickle(demonstrativos, folder=pathlib.Path()):
-    with (folder / 'demonstrativos.pkl').open('wb') as f:
+    with gzip.open(folder / 'demonstrativos.pkl.gz', 'wb') as f:
         pickle.dump(demonstrativos, f)
+
+
+
+def load_pickle(folder=pathlib.Path()):
+    compressed = folder / 'demonstrativos.pkl.gz'
+    uncompressed = folder / 'demonstrativos.pkl'
+
+    if compressed.exists():
+        with gzip.open(compressed, 'rb') as f:
+            return pickle.load(f)
+
+    with uncompressed.open('rb') as f:
+        return pickle.load(f)
 
 
 
@@ -904,20 +923,80 @@ def save_pdf(demonstrativos, folder=pathlib.Path()):
 
 
 
-def save_xls(demonstrativos, folder=pathlib.Path()):
-    contabilidade = contabilidade_total(demonstrativos)
+def gera_relatórios(demonstrativos):
+    relatórios=dict()
 
-    sumario_parcial = sumario(contabilidade,mensal=False,format=True)
+    relatórios["Contabilidade detalhada"]     = contabilidade_total(demonstrativos)
 
-    sumario_mensal = sumario(contabilidade,mensal=True,format=True)
+    relatórios["Sumário por demonstrativo"]   = sumario(relatórios["Contabilidade detalhada"],mensal=False,format=True)
 
-    medias_mensais = medias_mensais_anualizadas(sumario_mensal.data,format=True)
+    relatórios["Sumário mensal"]              = sumario(relatórios["Contabilidade detalhada"],mensal=True,format=True)
 
+    relatórios["Médias mensais anualizadas"]  = medias_mensais_anualizadas(relatórios["Sumário mensal"].data,format=True)
+
+    # Último relatório é o mais importante e deve aparecer primeiro
+    relatórios = dict(reversed(list(relatórios.items())))
+
+    relatórios["Legenda"]                     = pandas.Series(yaml.safe_load("""
+        Bruto:               Salário bruto, o valor base negociado com sua empresa
+        Horas extras:        Valores decorrentes de horas extras trabalhadas
+        Benefícios:          Benefícios tangíveis e intangíveis como parte patrocinadora da previdência, FGTS, carro, plano de saúde
+        Benefícios líquidos: Valores líquidos que não fazem parte do salário, como ajudas de custo e vale
+        Bruto Total:         Salário bruto + horas extras + todos os tipos de benefícios
+        Alocações:           Valores subtraídos do salário que vão para você mas não na sua conta bancária, como sua parte da previdência privada
+        Co-participações:    Valores subtraídos do salário e que pagam por certos serviços como plano de saúde, parcela do vale etc
+        Impostos:            IR, INSS
+        Depósito Bancário:   Valores que efetivamente são depositados em sua conta bancária
+        Ganho Real:          O bruto total menos impostos e co-participações
+    """))
+
+    return relatórios
+
+
+
+def save_yaml(relatórios, folder=pathlib.Path()):
+    class LiteralString(str):
+        pass
+
+    class LiteralDumper(yaml.SafeDumper):
+        pass
+
+    LiteralDumper.add_representer(
+        LiteralString,
+        lambda dumper, value: dumper.represent_scalar(
+            'tag:yaml.org,2002:str',
+            value,
+            style='|'
+        )
+    )
+
+    with (folder / "sumário.yaml").open('w') as f:
+        yaml.dump(
+            {
+                nome: LiteralString(
+                    (
+                        relatórios[nome].data
+                        if isinstance(relatórios[nome], pandas.io.formats.style.Styler)
+                        else relatórios[nome]
+                    ).to_csv(index=True)
+                )
+                for nome in relatórios.keys()
+            },
+            f,
+            Dumper=LiteralDumper,
+            sort_keys=False,
+            allow_unicode=True
+        )
+
+
+
+def save_xls(relatórios, folder=pathlib.Path()):
     with pandas.ExcelWriter(folder / "sumário.xlsx") as writer:
-        contabilidade.to_excel(  sheet_name="Contabilidade detalhada",     freeze_panes=(1,1), excel_writer=writer, index=False)
-        sumario_parcial.to_excel(sheet_name="Sumário por demonstrativo",   freeze_panes=(1,1), excel_writer=writer)
-        sumario_mensal.to_excel( sheet_name="Sumário mensal",              freeze_panes=(1,1), excel_writer=writer)
-        medias_mensais.to_excel( sheet_name="Médias mensais anualizadas",  freeze_panes=(1,1), excel_writer=writer)
+        for nome in relatórios.keys():
+            if nome=="Legenda":
+                relatórios[nome].to_excel(sheet_name=nome, excel_writer=writer, index=True, header=False)
+            else:
+                relatórios[nome].to_excel(sheet_name=nome, freeze_panes=(1,1), excel_writer=writer)
 
 
 
@@ -946,6 +1025,18 @@ def cli_args():
         action=argparse.BooleanOptionalAction,
         default=os.getenv("HEADLESS", "false").lower() in true_set,
         help="Executa o navegador (Chromium) sem janela nehuma (só que não funciona) (use --no-headless para ver o navegador trabalhando; default $HEADLESS ou falso)",
+    )
+    parser.add_argument(
+        "--shortcut",
+        action=argparse.BooleanOptionalAction,
+        default=os.getenv("SHORTCUT", "false").lower() in true_set,
+        help="Não usa o navegador, usa dados de um arquivo demonstrativos.pkl.gz previamente salvo (default: $SHORTCUT ou falso)",
+    )
+    parser.add_argument(
+        "--html",
+        action=argparse.BooleanOptionalAction,
+        default=os.getenv("HTML", "true").lower() in true_set,
+        help="Salva relatório HTML sumarizado (use --no-html para não salvar; default: $HTML ou salva sim)",
     )
     parser.add_argument(
         "--pdf",
@@ -1009,19 +1100,27 @@ def main():
     logging.basicConfig(level=logging.DEBUG if debug else logging.WARNING)
     logging.getLogger("urllib3.connectionpool").setLevel(logging.WARNING)
 
-    # Garante morte do browser mesmo em situação de excessão
-    atexit.register(kill_browser)
+    if args.shortcut:
+        demonstrativos=load_pickle(args.output)
+    else:
+        # Garante morte do browser mesmo em situação de excessão
+        atexit.register(kill_browser)
 
-    driver=get_browser_chrome(args.headless)
-    adp_login(driver,usuario=args.adp_user,senha=args.adp_password)
-    adp_go_demonstrativos(driver)
+        driver=get_browser_chrome(args.headless)
+        adp_login(driver,usuario=args.adp_user,senha=args.adp_password)
+        adp_go_demonstrativos(driver)
 
-    demonstrativos=adp_iterate_demonstrativos(driver,args.start_year)
+        demonstrativos=adp_iterate_demonstrativos(driver,args.start_year)
 
     demonstrativos=contabil(demonstrativos)
 
     demonstrativos=enriquecimento(demonstrativos)
 
+    relatórios = gera_relatórios(demonstrativos)
+
+
+    save_yaml(relatórios, folder=args.output)
+    
     if args.pickle:
         save_pickle(demonstrativos, folder=args.output)
 
@@ -1029,7 +1128,7 @@ def main():
         save_pdf(demonstrativos, folder=args.output)
 
     if args.excel:
-        save_xls(demonstrativos, folder=args.output)
+        save_xls(relatórios, folder=args.output)
 
     return demonstrativos
 
