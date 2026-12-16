@@ -5,6 +5,7 @@ import time
 import os
 import atexit
 import io
+import random
 import types
 import argparse
 import logging
@@ -18,7 +19,7 @@ import logging
 import yaml
 import dotenv
 import bs4
-import pyperclip
+# import pyperclip
 import pandas
 
 # Selenium Manager é necessário para baixar automaticamente o driver para
@@ -121,24 +122,13 @@ def adp_login(driver,usuario,senha):
         )
     )
 
-    # pyperclip.copy(usuario)
-    # username.click()
-    # username.send_keys(usuario)
-    # time.sleep(1)
-    # username.send_keys(selenium.webdriver.common.keys.Keys.CONTROL, 'a')
-    # time.sleep(1)
-    # username.send_keys(selenium.webdriver.common.keys.Keys.CONTROL, 'v')
-    # time.sleep(1)
+    username.click()
+    driver.execute_cdp_cmd(
+        "Input.insertText",
+        {"text": usuario}
+    )
 
-    # for c in usuario:
-    #     username.click()
-    #     time.sleep(1)
-    #     username.send_keys(c)
-    #     time.sleep(1)
-    username.send_keys(usuario)
     username.send_keys(selenium.webdriver.common.keys.Keys.ENTER)
-
-    # time.sleep(500)
 
     driver.implicitly_wait(3)
 
@@ -158,6 +148,14 @@ def adp_login(driver,usuario,senha):
         )
     )
 
+    # password.click()
+    # driver.execute_cdp_cmd(
+    #     "Input.insertText",
+    #     {"text": senha}
+    # )
+
+
+
     # (
     #     selenium.webdriver.common.action_chains
     #     .ActionChains(driver) \
@@ -176,13 +174,13 @@ def adp_login(driver,usuario,senha):
 
     for c in senha:
         password.send_keys(c)
-        time.sleep(0.6)
+        time.sleep(random.random())
     # password.click()
     # password.send_keys(selenium.webdriver.common.keys.Keys.CONTROL, 'a')
     # password.send_keys(senha)
     # time.sleep(1)
 
-    # time.sleep(2)
+    time.sleep(0.2)
 
     # Opção 1: Press ENTER to login
     password.send_keys(selenium.webdriver.common.keys.Keys.ENTER)
@@ -600,6 +598,8 @@ def enriquecimento(demonstrativos):
                 - 1606 Horas Extras 70%
                 - 3257 Banco de Horas 70%
                 - 1804 Adicional Noturno 40 %
+                - 0502 DSR (H.E./Adic.Not.)
+                - 1611 Horas Extras 110%
 
 
 
@@ -629,8 +629,6 @@ def enriquecimento(demonstrativos):
             # Outros valores
             Bruto:
                 - 0010 Salário Base
-                - 0502 DSR (H.E./Adic.Not.)
-                - 1611 Horas Extras 110%
                 - 2820 Adiant Quinzenal
                 - 2821 Adiant Quinzenal
                 - 0512 13º Salário - 2ª Parcela
@@ -938,7 +936,7 @@ def gera_relatórios(demonstrativos):
     relatórios = dict(reversed(list(relatórios.items())))
 
     relatórios["Legenda"]                     = pandas.Series(yaml.safe_load("""
-        Bruto:               Salário bruto, o valor base negociado com sua empresa
+        Bruto:               Salário bruto, o valor base negociado com sua empresa + 13º salário + PLR
         Horas extras:        Valores decorrentes de horas extras trabalhadas
         Benefícios:          Benefícios tangíveis e intangíveis como parte patrocinadora da previdência, FGTS, carro, plano de saúde
         Benefícios líquidos: Valores líquidos que não fazem parte do salário, como ajudas de custo e vale
