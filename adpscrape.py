@@ -92,6 +92,7 @@ def get_browser_chrome(headless=False):
     return driver
 
 
+
 def adp_url():
     return os.getenv('ADP_URL','https://expert.hcm.adp.com/adpweb')
 
@@ -611,18 +612,18 @@ def enriquecimento(demonstrativos):
 
             # Benefícios que recebo de outras formas, tangíveis e intangíveis
             Benefícios:
-                - 3913a Contrib.Patrocinadora  # valor fabricado a partir de '3913 Contrib.Patrocinadora'
-                - 1330a FGTS RecMes - Remun    # valor fabricado a partir de '1330 FGTS RecMes - Remun'
-                - 1331a FGTS RecMes - 13Sal    # valor fabricado a partir de '1331 FGTS RecMes - 13Sal'
+                - ⚙️3913 Contrib.Patrocinadora  # valor fabricado a partir de '3913 Contrib.Patrocinadora'
+                - ⚙️1330 FGTS RecMes - Remun    # valor fabricado a partir de '1330 FGTS RecMes - Remun'
+                - ⚙️1331 FGTS RecMes - 13Sal    # valor fabricado a partir de '1331 FGTS RecMes - 13Sal'
+                - ⚙️3781 Bradesco - Saúde Dependente
                 - 999 Carro
-                - 888 Plano de saúde
 
 
 
             # Benefícios que recebo em dinheiro mas que não fazem parte do salário em si
             Benefícios líquidos:
                 - 3259 AJUDA DE CUSTO HOME OFFICE
-                - 3179a Vale                   # valor fabricado a partir de '3179 VA - DESCONTO'
+                - ⚙️3179 Vale                   # valor fabricado a partir de '3179 VA - DESCONTO'
 
 
 
@@ -646,37 +647,49 @@ def enriquecimento(demonstrativos):
         if hasattr(d,'contabil'):
             # Fabrica algumas contas e valores que são úteis para nossas contabilidades
             beneficios = [
-                    # fabrica valores para '3179a Vale' a partir
+                    # fabrica valores para '⚙️3179 Vale' a partir
                     # de '3179 VA - DESCONTO'
                     (
                         d.contabil
                         .query("conta=='3179 VA - DESCONTO'")
                         .assign(
-                            conta='3179a Vale',
+                            conta='⚙️3179 Vale',
                             valor=lambda table: table.valor * -10,
                         )
                     ),
 
-                    # fabrica valores para '3913a Contrib.Patrocinadora' a
+                    # fabrica valores para '⚙️3913 Contrib.Patrocinadora' a
                     # partir de '3913 Contrib.Patrocinadora'
                     (
                         d.contabil
                         .query("conta=='3913 Contrib.Patrocinadora'")
                         .assign(
                             demonstrativo=lambda table: table.demonstrativo.str.replace(' (outros)', ''),
-                            conta='3913a Contrib.Patrocinadora',
+                            conta='⚙️3913 Contrib.Patrocinadora',
                             valor=lambda table: table.valor * -1,
                         )
                     ),
 
-                    # fabrica valores para '1330a FGTS' a partir de
+                    # fabrica valores para '⚙️3781 Bradesco - Saúde Dependente' a
+                    # partir de '3781 Bradesco - Desconto Dependente'
+                    (
+                        d.contabil
+                        .query("conta=='3781 Bradesco - Desconto Dependente'")
+                        .assign(
+                            demonstrativo=lambda table: table.demonstrativo.str.replace(' (outros)', ''),
+                            conta='⚙️3781 Bradesco - Saúde Dependente',
+                            valor=lambda table: table.valor * -10,
+                        )
+                    ),
+
+                    # fabrica valores para '⚙️1330 FGTS' a partir de
                     # '1330 FGTS RecMes - Remun' e '1331 FGTS RecMes - 13Sal'
                     (
                         d.contabil
                         .query("conta.isin(['1330 FGTS RecMes - Remun','1331 FGTS RecMes - 13Sal'])")
                         .assign(
                             demonstrativo=lambda table: table.demonstrativo.str.replace(' (outros)', ''),
-                            conta=lambda table: table.conta.str[:4] + 'a' + table.conta.str[4:],
+                            conta=lambda table: table.conta.apply(lambda value: '⚙️' + value),
                             valor=lambda table: table.valor * -1,
                         )
                     )
