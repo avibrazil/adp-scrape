@@ -567,14 +567,59 @@ def contabilidade_total(demonstrativos):
 
 
 
-def enriquecimento(demonstrativos):
+def calcula_sinteticas(demonstrativos, categorias_sinteticas):
+    """
+    Calcula contas sintéticas, que são contas virtuais que não existem no
+    demonstrativo, mas que são úteis para contabilidade.
+    """
+
+    for d in demonstrativos:
+        if hasattr(d,'contabil'):
+            sinteticas = [
+                (
+                    d.contabil
+                    [d.contabil.conta.isin(detalhes['origem'])]
+                    .assign(
+                        # O nome da conta sintética
+                        conta=cat,
+
+                        # Conversão de valores usando o multiplicador da conta sintética
+                        valor=lambda table: table.valor * detalhes['multiplicador'],
+
+                        # Transformações ao nome do demonstrativo, se houver regex de transformação
+                        demonstrativo=lambda table: (
+                            table.demonstrativo.str.replace(
+                                detalhes['demonstrativo_regex']['de'],
+                                detalhes['demonstrativo_regex']['para'],
+                                regex=True
+                            )
+                            if 'demonstrativo_regex' in detalhes
+                            else table.demonstrativo
+                        ),
+                    )
+                )
+                for cat, detalhes in categorias_sinteticas.items()
+            ]
+
+            # Remove contas sintéticas vazias
+            sinteticas=[sintetica for sintetica in sinteticas if len(sintetica)>0]
+
+            d.contabil = pandas.concat([d.contabil] + sinteticas)
+
+    return demonstrativos
+
+
+
+def enriquecimento(demonstrativos, contas_categorias=None):
     """
     Categoriza cada tipo de conta e adiciona contas virtuais, demonstrativo
     por demonstrativo. Vou mostrar um warning para contas que não consegui
     categorizar.
     """
-    categorias = types.SimpleNamespace(
-        yaml.safe_load("""
+    contas_categorias = (
+        pathlib.Path(contas_categorias).read_text()
+        if contas_categorias is not None
+        else """
             # Valores que me descontam para benefícios
             Co-participações:
                 - 3179 VA - DESCONTO
@@ -612,18 +657,52 @@ def enriquecimento(demonstrativos):
 
             # Benefícios que recebo de outras formas, tangíveis e intangíveis
             Benefícios:
-                - ⚙️3913 Contrib.Patrocinadora  # valor fabricado a partir de '3913 Contrib.Patrocinadora'
-                - ⚙️1330 FGTS RecMes - Remun    # valor fabricado a partir de '1330 FGTS RecMes - Remun'
-                - ⚙️1331 FGTS RecMes - 13Sal    # valor fabricado a partir de '1331 FGTS RecMes - 13Sal'
-                - ⚙️3781 Bradesco - Saúde Dependente
                 - 999 Carro
+
+
+                - ✨ Previdência patrocinadora:
+                    multiplicador: -1
+                    origem:
+                        - 3913 Contrib.Patrocinadora
+                    demonstrativo_regex:
+                        de: ' \\(outros\\)$'
+                        para: ''
+
+
+                - ✨ FGTS recolhido:
+                    multiplicador: -1
+                    origem:
+                        - 1330 FGTS RecMes - Remun
+                        - 1331 FGTS RecMes - 13Sal
+                    demonstrativo_regex:
+                        de: ' \\(outros\\)$'
+                        para: ''
+
+
+                - ✨ Saúde dependente:
+                    multiplicador: -10
+                    origem:
+                        - 3781 Bradesco - Desconto Dependente
+                    demonstrativo_regex:
+                        de: ' \\(outros\\)$'
+                        para: ''
+
+
 
 
 
             # Benefícios que recebo em dinheiro mas que não fazem parte do salário em si
             Benefícios líquidos:
                 - 3259 AJUDA DE CUSTO HOME OFFICE
-                - ⚙️3179 Vale                   # valor fabricado a partir de '3179 VA - DESCONTO'
+
+
+                - ✨ Vale:
+                    multiplicador: -10
+                    origem:
+                        - 3179 VA - DESCONTO
+                    demonstrativo_regex:
+                        de: ' \\(outros\\)$'
+                        para: ''
 
 
 
@@ -638,68 +717,26 @@ def enriquecimento(demonstrativos):
                 - 0517 13º Salário - Média
                 - 3066 PLR
         """
-        )
     )
+
+    contas_categorias = types.SimpleNamespace(**yaml.safe_load(contas_categorias))
 
     sem_categoria = None
 
+    # Extrai contas sintéticas de categorias, para que possamos calaculá-las
+    sinteticas=dict()
+    for categoria,contas in vars(contas_categorias).items():
+        for i in range(len(contas)):
+            if isinstance(contas[i], dict):
+                sinteticas|=contas[i]
+                contas[i]=next(iter(contas[i]))
+
+    demonstrativos=calcula_sinteticas(demonstrativos, sinteticas)
+
     for d in demonstrativos:
         if hasattr(d,'contabil'):
-            # Fabrica algumas contas e valores que são úteis para nossas contabilidades
-            beneficios = [
-                    # fabrica valores para '⚙️3179 Vale' a partir
-                    # de '3179 VA - DESCONTO'
-                    (
-                        d.contabil
-                        .query("conta=='3179 VA - DESCONTO'")
-                        .assign(
-                            conta='⚙️3179 Vale',
-                            valor=lambda table: table.valor * -10,
-                        )
-                    ),
-
-                    # fabrica valores para '⚙️3913 Contrib.Patrocinadora' a
-                    # partir de '3913 Contrib.Patrocinadora'
-                    (
-                        d.contabil
-                        .query("conta=='3913 Contrib.Patrocinadora'")
-                        .assign(
-                            demonstrativo=lambda table: table.demonstrativo.str.replace(' (outros)', ''),
-                            conta='⚙️3913 Contrib.Patrocinadora',
-                            valor=lambda table: table.valor * -1,
-                        )
-                    ),
-
-                    # fabrica valores para '⚙️3781 Bradesco - Saúde Dependente' a
-                    # partir de '3781 Bradesco - Desconto Dependente'
-                    (
-                        d.contabil
-                        .query("conta=='3781 Bradesco - Desconto Dependente'")
-                        .assign(
-                            demonstrativo=lambda table: table.demonstrativo.str.replace(' (outros)', ''),
-                            conta='⚙️3781 Bradesco - Saúde Dependente',
-                            valor=lambda table: table.valor * -10,
-                        )
-                    ),
-
-                    # fabrica valores para '⚙️1330 FGTS' a partir de
-                    # '1330 FGTS RecMes - Remun' e '1331 FGTS RecMes - 13Sal'
-                    (
-                        d.contabil
-                        .query("conta.isin(['1330 FGTS RecMes - Remun','1331 FGTS RecMes - 13Sal'])")
-                        .assign(
-                            demonstrativo=lambda table: table.demonstrativo.str.replace(' (outros)', ''),
-                            conta=lambda table: table.conta.apply(lambda value: '⚙️' + value),
-                            valor=lambda table: table.valor * -1,
-                        )
-                    )
-                ]
-
-            beneficios = [beneficio for beneficio in beneficios if len(beneficio)>0]
-
             d.contabil = (
-                # Adiciona os benefícios fabricados com o demonstrativo original
-                pandas.concat([d.contabil] + beneficios)
+                d.contabil
 
                 # Assinala categorias para cada conta
                 .assign(
@@ -707,29 +744,13 @@ def enriquecimento(demonstrativos):
                         table.conta
                         .map(
                             {
-                                value: category
-                                for category, values in vars(categorias).items()
-                                for value in values
+                                conta: categoria
+                                for categoria,contas in vars(contas_categorias).items()
+                                for conta in contas
                             }
                         )
                     )
                 )
-
-                # Assinala categoria 'Bruto' só nos demonstrativos que não "(outros)"
-                # .assign(
-                #     categoria = lambda table: (
-                #         table
-                #         .apply(
-                #             axis=1,
-                #             func=lambda row:
-                #                 'Bruto' if (
-                #                     pandas.isna(row.categoria) and
-                #                     '(outros)' not in row.demonstrativo
-                #                 ) else row.categoria
-                #         )
-                #     )
-                #     .astype('category')
-                # )
             )
 
             resto = (
@@ -1068,6 +1089,12 @@ def cli_args():
         help="Salva planilha Excel com diversas visões (default: $EXCEL ou salva sim)",
     )
     parser.add_argument(
+        "--contas",
+        type=pathlib.Path,
+        default=os.getenv("CONTAS"),
+        help="Arquivo YAML com nomes e características de contas que aparecem no demonstrativo (default: $CONTAS ou categorias padrão)",
+    )
+    parser.add_argument(
         "--output",
         type=pathlib.Path,
         default=os.getenv("OUTPUT", "./"),
@@ -1125,7 +1152,7 @@ def main():
 
     demonstrativos=contabil(demonstrativos)
 
-    demonstrativos=enriquecimento(demonstrativos)
+    demonstrativos=enriquecimento(demonstrativos, args.contas)
 
     relatórios = gera_relatórios(demonstrativos)
 

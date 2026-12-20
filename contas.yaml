@@ -1,0 +1,96 @@
+# Valores que me descontam para benefícios
+Co-participações:
+    - 3179 VA - DESCONTO
+    - 3781 Bradesco - Desconto Dependente
+    - 3783 Bradesco - COPARTICIPAÇÃO TITULAR
+    - 3784 BRADESCO - COPARTICIPAÇÃO DEPENDENT
+    - 5321 Seguro de Vida Desc.Autorizado
+
+
+
+# Descontos do governo
+Impostos:
+    - 5560 INSS
+    - 9960 INSS 13Salário
+    - 5500 IR Retido
+    - 5250 IR Retido 13Sal
+    - 5550 IR Retido Par Lucros
+
+
+# Horas extras
+Horas extras:
+    - 1606 Horas Extras 70%
+    - 3257 Banco de Horas 70%
+    - 1804 Adicional Noturno 40 %
+    - 0502 DSR (H.E./Adic.Not.)
+    - 1611 Horas Extras 110%
+
+
+
+# Valores que são descontados do líquido mensal, mas que eu recebo de outros jeitos
+Alocações:
+    - 5590 Prev. Privada Básica
+
+
+
+# Benefícios que recebo de outras formas, tangíveis e intangíveis
+Benefícios:
+    - 999 Carro
+
+
+    - ✨ Previdência patrocinadora:
+        multiplicador: -1
+        origem:
+            - 3913 Contrib.Patrocinadora
+        demonstrativo_regex:
+            de: ' \(outros\)$'
+            para: ''
+
+
+    - ✨ FGTS recolhido:
+        multiplicador: -1
+        origem:
+            - 1330 FGTS RecMes - Remun
+            - 1331 FGTS RecMes - 13Sal
+        demonstrativo_regex:
+            de: ' \(outros\)$'
+            para: ''
+
+
+    - ✨ Saúde dependente:
+        multiplicador: -10
+        origem:
+            - 3781 Bradesco - Desconto Dependente
+        demonstrativo_regex:
+            de: ' \(outros\)$'
+            para: ''
+
+
+
+
+
+# Benefícios que recebo em dinheiro mas que não fazem parte do salário em si
+Benefícios líquidos:
+    - 3259 AJUDA DE CUSTO HOME OFFICE
+
+
+    - ✨ Vale:
+        multiplicador: -10
+        origem:
+            - 3179 VA - DESCONTO
+        demonstrativo_regex:
+            de: ' \(outros\)$'
+            para: ''
+
+
+
+# Outros valores
+Bruto:
+    - 0010 Salário Base
+    - 2820 Adiant Quinzenal
+    - 2821 Adiant Quinzenal
+    - 0512 13º Salário - 2ª Parcela
+    - 0508 13º Salário - Adiantamento
+    - 0514 Desc. 13º Salário - Adiantamento
+    - 0517 13º Salário - Média
+    - 3066 PLR
