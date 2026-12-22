@@ -64,6 +64,7 @@ def get_browser_firefox(headless=False):
     return driver
 
 
+
 def get_browser_chrome(headless=False):
     global driver
 
@@ -209,12 +210,13 @@ def adp_login(driver,usuario,senha):
         driver.save_screenshot("selenium-password.png")
 
 
+
 def adp_go_demonstrativos(driver):
     logging.debug("Listando demonstrativos...")
 
     # Espera o frame correto ficar disponível
     (
-    	selenium.webdriver.support.ui.WebDriverWait(driver, 10).until(
+        selenium.webdriver.support.ui.WebDriverWait(driver, 10).until(
             selenium.webdriver.support
             .expected_conditions
             .frame_to_be_available_and_switch_to_it(
@@ -537,8 +539,7 @@ def contabil(demonstrativos):
 
 def contabilidade_total(demonstrativos):
     """
-    Concatena todas as tabelas contábeis geradas por enriquecimento(contabil()),
-    demonstrativo por demonstrativo.
+    Concatena todas as tabelas contábeis de todos os demonstrativo.
     """
     # Tabela cotábil completa
     return (
@@ -562,12 +563,12 @@ def contabilidade_total(demonstrativos):
         .sort_values('pagamento demonstrativo categoria'.split())
         .reset_index(drop=True)
 
-        ['pagamento competencia_ini competencia_fim cod demonstrativo categoria conta quantidade valor'.split()]
+        # ['pagamento competencia_ini competencia_fim cod demonstrativo categoria conta quantidade valor'.split()]
     )
 
 
 
-def calcula_sinteticas(demonstrativos, categorias_sinteticas):
+def calcula_sinteticas(demonstrativos, sinteticas):
     """
     Calcula contas sintéticas, que são contas virtuais que não existem no
     demonstrativo, mas que são úteis para contabilidade.
@@ -575,7 +576,7 @@ def calcula_sinteticas(demonstrativos, categorias_sinteticas):
 
     for d in demonstrativos:
         if hasattr(d,'contabil'):
-            sinteticas = [
+            contas_sinteticas = [
                 (
                     d.contabil
                     [d.contabil.conta.isin(detalhes['origem'])]
@@ -598,19 +599,81 @@ def calcula_sinteticas(demonstrativos, categorias_sinteticas):
                         ),
                     )
                 )
-                for cat, detalhes in categorias_sinteticas.items()
+                for cat, detalhes in sinteticas.items()
             ]
 
             # Remove contas sintéticas vazias
-            sinteticas=[sintetica for sintetica in sinteticas if len(sintetica)>0]
+            contas_sinteticas=[s for s in contas_sinteticas if len(s)>0]
 
-            d.contabil = pandas.concat([d.contabil] + sinteticas)
+            d.contabil = pandas.concat([d.contabil] + contas_sinteticas)
 
     return demonstrativos
 
 
 
-def enriquecimento(demonstrativos, contas_categorias=None):
+def categorização(demonstrativos, contas_categorias, agrupamentos):
+    """
+    Categoriza cada tipo de conta, inclusive sintéticas, demonstrativo
+    por demonstrativo. Vou mostrar um warning para contas que não consegui
+    categorizar.
+    """
+    sem_categoria = None
+
+    for d in demonstrativos:
+        if hasattr(d,'contabil'):
+            d.contabil = (
+                d.contabil
+
+                # Assinala categorias para cada conta
+                .assign(
+                    # Nova coluna 'categoria' com a categoria de cada conta
+                    categoria = lambda table: (
+                        table.conta
+                        .map(
+                            {
+                                conta: categoria
+                                for categoria,contas in contas_categorias.items()
+                                for conta in contas
+                            }
+                        )
+                    ),
+                )
+            )
+
+            # Captura contas que não foram categorizadas para mostrar um
+            # aviso adiante
+            resto = (
+                d.contabil
+                .query("categoria.isna()")
+                ["demonstrativo conta".split()]
+            )
+
+            sem_categoria = (
+                resto
+                if sem_categoria is None
+                else pandas.concat([sem_categoria, resto])
+            )
+
+    # Mostra aviso com lista de contas que não foram categorizadas e por isso
+    # não serão contabilizadas no relatório final
+    if sem_categoria is not None and len(sem_categoria)>0:
+        sem_categoria = (
+            sem_categoria
+            .drop_duplicates()
+            .sort_values(['demonstrativo','conta'])
+            .reset_index(drop=True)
+        )
+
+        logging.warning(
+            "%d contas sem categoria e desconsideradas em relatórios:\n%s",
+            len(sem_categoria),
+            sem_categoria.to_markdown()
+        )
+
+    return demonstrativos
+
+
+
     """
     Categoriza cada tipo de conta e adiciona contas virtuais, demonstrativo
     por demonstrativo. Vou mostrar um warning para contas que não consegui
@@ -783,89 +846,9 @@ def enriquecimento(demonstrativos, contas_categorias=None):
 
 
 
-def sumario(contabilidade,mensal=True,format=True):
-    """
-    Faz sumarizações por demonstrativo (mensal=False) ou por mês (mensal=True).
-    Se format=True, returna um DataFrame formatado.
-    """
-
-    colunas = yaml.safe_load(
-        """
-            - Demonstrativo
-            - Bruto Total
-            - Bruto
-            - Horas extras
-            - Benefícios líquidos
-            - Benefícios
-            - Alocações
-            - Co-participações
-            - Impostos
-            - Depósito Bancário
-            - Ganho Real
-        """
-    )
-
-    return (
-        contabilidade
-        .query("~demonstrativo.str.contains(r'\\(outros\\)')")
-        .groupby(by=['pagamento','demonstrativo','categoria'], observed=False)
-        .agg(
-            valor=('valor','sum')
-        )
-
-        # Transpose sub-index categoria em colunas
-        .unstack('categoria')
-
-        # Remove linhas inteiramente vazias
-        .replace(0, pandas.NA)
-        .dropna(how='all')
-
-        # Remove level of columns
-        .pipe(lambda table: table.set_axis(table.columns.droplevel(0), axis=1))
-
-        # Sem valor vira zero
-        .fillna(0)
-
-        # Now compute useful user values
-        .assign(
-            **{
-                'Depósito Bancário':    lambda table: table['Bruto'] + table['Horas extras'] + table['Benefícios líquidos'] + table['Alocações'] + table['Co-participações'] + table['Impostos'],
-                'Bruto Total':          lambda table: table['Bruto'] + table['Horas extras'] + table['Benefícios líquidos'] + table['Benefícios'],
-                'Ganho Real':           lambda table: table['Bruto Total'] + table['Co-participações'] + table['Impostos'],
-            }
-        )
-
-        # Índice mais inteligente
-        ## Tira nome do demonstrativo do índice, para que possamos agrupar por mês
-        .pipe(lambda table: table.reset_index(level=1, names=['pagamento','Demonstrativo']))
-        ## Converte a data solta do índice em DatetimeIndex, para que possamos agrupar por mês
-        .pipe(lambda table: table.set_axis(pandas.DatetimeIndex(table.index)))
-
-        # Visão totalizada. Caso mensal=True, une todos os demonstrativos
-        # daquele mês
-        .pipe(
-            lambda table: (
-                table[colunas[1:]].resample('ME').sum()
-                if mensal
-                else table[colunas]
-            )
-        )
-
-        .pipe(
-            lambda table: (
-                (
-                    table.style.format('R$ {:,.2f}')
-                    if mensal
-                    else table.style.format('R$ {:,.2f}', subset=colunas[1:])
-                )
-                if format
-                else table
-            )
-        )
-    )
 
 
-def medias_mensais_anualizadas(mensal,format=True):
+def medias_mensais_anualizadas(mensal,colunas,format=True):
     years = (
         mensal
         .set_index(mensal.index.to_period('M'))
@@ -886,31 +869,15 @@ def medias_mensais_anualizadas(mensal,format=True):
                 .set_index(pandas.Index([f'{year} ({years.get_group(year).shape[0]}m)']))
                 .pipe(
                     lambda group:
-                        group.assign(
-                            **{
-                                f'{col} 13M': group[col]*group.meses/(group.meses+1)
-                                for col in group.columns if col not in ['meses', 'Horas extras', 'Co-participações', 'Depósito Bancário', 'Ganho Real']
-                            }
-                        )[
-                            [
-                                'Bruto Total',
-                                'Bruto Total 13M',
-                                'Bruto',
-                                'Bruto 13M',
-                                'Horas extras',
-                                'Benefícios',
-                                'Benefícios 13M',
-                                'Benefícios líquidos',
-                                'Benefícios líquidos 13M',
-                                'Alocações',
-                                'Alocações 13M',
-                                'Co-participações',
-                                'Impostos',
-                                'Impostos 13M',
-                                'Depósito Bancário',
-                                'Ganho Real',
-                            ]
-                        ] if years.get_group(year).tail(1).index[0].month== 12 else group
+                        (
+                            group.assign(
+                                **{
+                                    f'{col} 13M': group[col]*group.meses/(group.meses+1)
+                                    for col in group.columns
+                                }
+                            )[[item for x in colunas for item in (x, x + ' 13M')]]
+                            if years.get_group(year).tail(1).index[0].month== 12 else group
+                        )
                 )
                 for year in years.groups.keys()
             ]
@@ -955,32 +922,88 @@ def save_pdf(demonstrativos, folder=pathlib.Path()):
 
 
 
-def gera_relatórios(demonstrativos):
+def sumario(contabilidade, agrupamentos, colunas, mensal=True,format=True):
+    """
+    Faz sumarizações por demonstrativo (mensal=False) ou por mês (mensal=True).
+    Se format=True, returna um DataFrame formatado.
+    """
+
+    return (
+        contabilidade
+        .dropna(subset=['categoria'])
+        .groupby(by=['pagamento','demonstrativo','categoria'])
+        .agg(
+            valor=('valor','sum')
+        )
+        # Transpose sub-index categoria em colunas
+        .unstack('categoria')
+
+        # Remove linhas inteiramente vazias
+        .replace(0, pandas.NA)
+        .dropna(how='all')
+
+        # Remove level of columns
+        .pipe(lambda table: table.set_axis(table.columns.droplevel(0), axis=1))
+
+        # Sem valor vira zero
+        .fillna(0)
+
+        # Calcula valores para grupos
+        .assign(
+            **{
+                g: lambda table,cols=categorias: sum(table[c] for c in cols)
+                for g,categorias in agrupamentos.items()
+            }
+        )
+
+        # Índice mais inteligente
+        ## Tira nome do demonstrativo do índice, para que possamos agrupar por mês
+        .pipe(lambda table: table.reset_index(level=1, names=['pagamento','Demonstrativo']))
+        ## Converte a data solta do índice em DatetimeIndex, para que possamos agrupar por mês
+        .pipe(lambda table: table.set_axis(pandas.DatetimeIndex(table.index)))
+
+        # Visão totalizada. Caso mensal=True, une todos os demonstrativos
+        # daquele mês
+        .pipe(
+            lambda table: (
+                table[colunas].resample('ME').sum()
+                if mensal
+                else table[colunas]
+            )
+        )
+
+        .pipe(
+            lambda table: (
+                (
+                    table.style.format('R$ {:,.2f}')
+                    if mensal
+                    else table.style.format('R$ {:,.2f}', subset=colunas)
+                )
+                if format
+                else table
+            )
+        )
+    )
+
+
+
+def gera_relatórios(demonstrativos,agrupamentos=None,colunas=None,legenda=None):
     relatórios=dict()
 
-    relatórios["Contabilidade detalhada"]     = contabilidade_total(demonstrativos)
+    total                                     = contabilidade_total(demonstrativos)
 
-    relatórios["Sumário por demonstrativo"]   = sumario(relatórios["Contabilidade detalhada"],mensal=False,format=True)
+    relatórios["Contabilidade detalhada"]     = total
 
-    relatórios["Sumário mensal"]              = sumario(relatórios["Contabilidade detalhada"],mensal=True,format=True)
+    if 'categoria' in total.columns:
+        relatórios["Sumário por demonstrativo"]   = sumario(total,agrupamentos, colunas, mensal=False,format=True)
+        relatórios["Sumário mensal"]              = sumario(total,agrupamentos, colunas,mensal=True,format=True)
+        relatórios["Médias mensais anualizadas"]  = medias_mensais_anualizadas(relatórios["Sumário mensal"].data, colunas, format=True)
 
-    relatórios["Médias mensais anualizadas"]  = medias_mensais_anualizadas(relatórios["Sumário mensal"].data,format=True)
+        # Último relatório é o mais importante e deve aparecer primeiro
+        relatórios = dict(reversed(list(relatórios.items())))
 
-    # Último relatório é o mais importante e deve aparecer primeiro
-    relatórios = dict(reversed(list(relatórios.items())))
-
-    relatórios["Legenda"]                     = pandas.Series(yaml.safe_load("""
-        Bruto:               Salário bruto, o valor base negociado com sua empresa + 13º salário + PLR
-        Horas extras:        Valores decorrentes de horas extras trabalhadas
-        Benefícios:          Benefícios tangíveis e intangíveis como parte patrocinadora da previdência, FGTS, carro, plano de saúde
-        Benefícios líquidos: Valores líquidos que não fazem parte do salário, como ajudas de custo e vale
-        Bruto Total:         Salário bruto + horas extras + todos os tipos de benefícios
-        Alocações:           Valores subtraídos do salário que vão para você mas não na sua conta bancária, como sua parte da previdência privada
-        Co-participações:    Valores subtraídos do salário e que pagam por certos serviços como plano de saúde, parcela do vale etc
-        Impostos:            IR, INSS
-        Depósito Bancário:   Valores que efetivamente são depositados em sua conta bancária
-        Ganho Real:          O bruto total menos impostos e co-participações
-    """))
+    if legenda is not None:
+        relatórios['Legenda'] = pandas.DataFrame().assign(descrição=pandas.Series(legenda))
 
     return relatórios
 
@@ -1128,6 +1151,49 @@ def kill_browser():
 
 
 
+def estruturas(grupos_categorias_contas):
+    """
+    Extrai das contas.yaml 4 estruturas de dados que serão usadas em relatórios
+    - colunas: as colunas do relatório final
+    - sinteticas: contas inexistentes nos demonstrativos mas que serão sinteticamente
+        calculadas segundo regras que também serão extraídas
+    - categorias_contas: categorias e cada conta que faz parte dela
+    - agrupamentos: agrupamentos maiores e quais categorias as compõe
+    - legenda: legenda de cada coluna do relatório final
+    """
+
+    colunas = list(grupos_categorias_contas.keys())
+
+    sinteticas = {
+        **{
+            **c
+            for c in item['contas'] if isinstance(c, dict)
+        }
+        for _,item in grupos_categorias_contas.items() if 'contas' in item
+    }
+
+    categorias_contas = {
+        cat: [
+            c if isinstance(c, str) else list(c.keys())[0]
+            for c in item['contas']
+        ]
+        for cat,item in grupos_categorias_contas.items() if 'contas' in item
+    }
+
+    agrupamentos={
+        grp: item['categorias']
+        for grp,item in grupos_categorias_contas.items() if 'categorias' in item
+    }
+
+    legenda = {
+        col: item['desc']
+        for col,item in grupos_categorias_contas.items() if 'desc' in item
+    }
+
+    return colunas, sinteticas, categorias_contas, agrupamentos, legenda
+
+
+
 def main():
     global debug
 
@@ -1152,9 +1218,21 @@ def main():
 
     demonstrativos=contabil(demonstrativos)
 
-    demonstrativos=enriquecimento(demonstrativos, args.contas)
+    if args.contas:
+        (colunas, sinteticas, categorias_contas, agrupamentos, legenda) = estruturas(
+            yaml.safe_load(
+                pathlib.Path(args.contas).read_text()
+            )
+        )
 
-    relatórios = gera_relatórios(demonstrativos)
+        demonstrativos = calcula_sinteticas(demonstrativos, sinteticas)
+
+        demonstrativos = categorização(demonstrativos, categorias_contas, agrupamentos)
+    else:
+        logging.warning("Estrutura de contas não foi passada com `--contas`. Relatório será muito limitado.")
+        legenda = None
+
+    relatórios = gera_relatórios(demonstrativos,agrupamentos,colunas,legenda)
 
 
     save_yaml(relatórios, folder=args.output)

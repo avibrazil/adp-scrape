@@ -1,96 +1,160 @@
-# Valores que me descontam para benefícios
-Co-participações:
-    - 3179 VA - DESCONTO
-    - 3781 Bradesco - Desconto Dependente
-    - 3783 Bradesco - COPARTICIPAÇÃO TITULAR
-    - 3784 BRADESCO - COPARTICIPAÇÃO DEPENDENT
-    - 5321 Seguro de Vida Desc.Autorizado
+# Fluxo do dinheiro:
+#
+# Salário + Extras + Horas Extras + Benefícios Líquidos + Benefícios = Bruto Total
+#
+# Bruto Total + Impostos (valor negativo) + Co-participações (valor negativo) = Ganho Real
+# 
+# Ganho Real + Realocações (valor negativo) = Depósito Bancário
+
+
+# Salário base
+Salário:
+    desc: Salário bruto, o valor base negociado com sua empresa + 13º salário
+    contas:
+        - 0010 Salário Base
+        - 2820 Adiant Quinzenal
+        - 2821 Adiant Quinzenal
+        - 0512 13º Salário - 2ª Parcela
+        - 0508 13º Salário - Adiantamento
+        - 0514 Desc. 13º Salário - Adiantamento
+        - 0517 13º Salário - Média
 
 
 
-# Descontos do governo
-Impostos:
-    - 5560 INSS
-    - 9960 INSS 13Salário
-    - 5500 IR Retido
-    - 5250 IR Retido 13Sal
-    - 5550 IR Retido Par Lucros
+Extras:
+    desc: PLR, ajudas de custos etc
+    contas:
+        - 3259 AJUDA DE CUSTO HOME OFFICE
+        - 3066 PLR
 
 
-# Horas extras
+
 Horas extras:
-    - 1606 Horas Extras 70%
-    - 3257 Banco de Horas 70%
-    - 1804 Adicional Noturno 40 %
-    - 0502 DSR (H.E./Adic.Not.)
-    - 1611 Horas Extras 110%
+    desc: Valores decorrentes de horas extras trabalhadas
+    contas:
+        - 1606 Horas Extras 70%
+        - 3257 Banco de Horas 70%
+        - 1804 Adicional Noturno 40 %
+        - 0502 DSR (H.E./Adic.Not.)
+        - 1611 Horas Extras 110%
 
 
 
-# Valores que são descontados do líquido mensal, mas que eu recebo de outros jeitos
-Alocações:
-    - 5590 Prev. Privada Básica
+Benefícios líquidos:
+    desc: Valores líquidos que não fazem parte do salário, como ajudas de custo e vale
+    contas:
+        - ✨ Vale:
+            multiplicador: -10
+            origem:
+                - 3179 VA - DESCONTO
+            demonstrativo_regex:
+                de: ' \(outros\)$'
+                para: ''
 
 
 
 # Benefícios que recebo de outras formas, tangíveis e intangíveis
 Benefícios:
-    - 999 Carro
+    desc: Benefícios tangíveis e intangíveis como parte patrocinadora da previdência, FGTS, carro, plano de saúde
+    contas:
+        - 999 Carro
 
 
-    - ✨ Previdência patrocinadora:
-        multiplicador: -1
-        origem:
-            - 3913 Contrib.Patrocinadora
-        demonstrativo_regex:
-            de: ' \(outros\)$'
-            para: ''
+        - ✨ Previdência patrocinadora:
+            multiplicador: -1
+            origem:
+                - 3913 Contrib.Patrocinadora
+            demonstrativo_regex:
+                de: ' \(outros\)$'
+                para: ''
 
 
-    - ✨ FGTS recolhido:
-        multiplicador: -1
-        origem:
-            - 1330 FGTS RecMes - Remun
-            - 1331 FGTS RecMes - 13Sal
-        demonstrativo_regex:
-            de: ' \(outros\)$'
-            para: ''
+        - ✨ FGTS recolhido:
+            multiplicador: -1
+            origem:
+                - 1330 FGTS RecMes - Remun
+                - 1331 FGTS RecMes - 13Sal
+            demonstrativo_regex:
+                de: ' \(outros\)$'
+                para: ''
 
 
-    - ✨ Saúde dependente:
-        multiplicador: -10
-        origem:
-            - 3781 Bradesco - Desconto Dependente
-        demonstrativo_regex:
-            de: ' \(outros\)$'
-            para: ''
-
-
-
-
-
-# Benefícios que recebo em dinheiro mas que não fazem parte do salário em si
-Benefícios líquidos:
-    - 3259 AJUDA DE CUSTO HOME OFFICE
-
-
-    - ✨ Vale:
-        multiplicador: -10
-        origem:
-            - 3179 VA - DESCONTO
-        demonstrativo_regex:
-            de: ' \(outros\)$'
-            para: ''
+        - ✨ Valor do plano de saúde para dependentes:
+            multiplicador: -10
+            origem:
+                - 3781 Bradesco - Desconto Dependente
+            demonstrativo_regex:
+                de: ' \(outros\)$'
+                para: ''
 
 
 
-# Outros valores
-Bruto:
-    - 0010 Salário Base
-    - 2820 Adiant Quinzenal
-    - 2821 Adiant Quinzenal
-    - 0512 13º Salário - 2ª Parcela
-    - 0508 13º Salário - Adiantamento
-    - 0514 Desc. 13º Salário - Adiantamento
-    - 0517 13º Salário - Média
-    - 3066 PLR
+Bruto Total:
+    desc: Salário bruto + horas extras + todos os tipos de benefícios
+    categorias:
+        - Salário
+        - Extras
+        - Horas extras
+        - Benefícios líquidos
+        - Benefícios
+
+
+
+# Deve resultar em valor negativo pois são descontos ao Bruto Total
+Realocações e Serviços:
+    desc: Partes do Bruto Total que vão para outras contas, como previdência privada e FGTS. E que me retornam em forma de serviços.
+    contas:
+        - 5590 Prev. Privada Básica
+        - 3913 Contrib.Patrocinadora
+        - 1330 FGTS RecMes - Remun
+        - 1331 FGTS RecMes - 13Sal
+        - ✨ Pagamento do plano de saúde para dependentes:
+            multiplicador: 10
+            origem:
+                - 3781 Bradesco - Desconto Dependente
+            demonstrativo_regex:
+                de: ' \(outros\)$'
+                para: ''
+
+
+
+# Deve resultar em valor negativo pois são descontos ao Bruto Total
+Co-participações:
+    desc: Valores subtraídos do salário e que pagam por certos serviços como plano de saúde, parcela do vale etc
+    contas:
+        - 3179 VA - DESCONTO
+        - 3781 Bradesco - Desconto Dependente
+        - 3783 Bradesco - COPARTICIPAÇÃO TITULAR
+        - 3784 BRADESCO - COPARTICIPAÇÃO DEPENDENT
+        - 5321 Seguro de Vida Desc.Autorizado
+
+
+
+Impostos:
+    desc: Descontos do governo, ou seja, IR, INSS etc
+    contas:
+        - 5560 INSS
+        - 9960 INSS 13Salário
+        - 5500 IR Retido
+        - 5250 IR Retido 13Sal
+        - 5550 IR Retido Par Lucros
+
+
+
+Ganho Real:
+    desc: O Bruto Total menos impostos e co-participações
+    categorias:
+        - Bruto Total
+        - Co-participações
+        - Impostos
+
+
+
+Depósito Bancário:
+    desc: Valores que efetivamente são depositados na conta bancária
+    categorias:
+        - Ganho Real
+        - Realocações e Serviços
+
+
+

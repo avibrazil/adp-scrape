@@ -76,8 +76,8 @@
   }
 
   function displayValue(value, header, sectionTitle) {
-    const isMoney = sectionTitle === "Médias mensais anualizadas" || moneyColumns.has(header);
-    if (isMoney && value !== "" && Number.isFinite(Number(value))) {
+    // const isMoney = sectionTitle === "Médias mensais anualizadas";
+    if (Number.isFinite(Number(value))) {
       return "R$ " + moneyFormat.format(Number(value));
     }
     return value;
@@ -147,7 +147,8 @@
         const value = row[index] ?? "";
         const td = document.createElement("td");
         td.textContent = displayValue(value, header, title);
-        if (moneyColumns.has(header) || title === "Médias mensais anualizadas") td.className = "numeric";
+        // if (moneyColumns.has(header) || title === "Médias mensais anualizadas") td.className = "numeric";
+        td.className = "numeric";
         tr.appendChild(td);
       });
       tbody.appendChild(tr);
