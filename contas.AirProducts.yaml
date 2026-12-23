@@ -2,14 +2,35 @@
 #
 # Salário + Extras + Horas Extras + Benefícios Líquidos + Benefícios = Bruto Total
 #
-# Bruto Total + Impostos (valor negativo) + Co-participações (valor negativo) = Ganho Real
+# Bruto Total + valores negativos (Impostos + Co-participações + Realocações e Serviços) = Ganho Real
 # 
 # Ganho Real + Realocações (valor negativo) = Depósito Bancário
+#
+# Em modo Sankey:
+#
+#  Salário ───────────────┐
+#  Extras ────────────────┤
+#  Horas Extras ──────────┤
+#  Benefícios Líquidos ───┼──▶ BRUTO TOTAL ───────────────┐
+#  Benefícios ────────────┘                               │
+#                                                         │
+#                          ┌── (−) Impostos ──────────────┤
+#                          ├── (−) Co-participações ──────┤
+#                          └── (−) Realocações e Serviços ┤
+#                                                         │
+#                                                         ▼
+#                                                   GANHO REAL
+#                                                         │
+#                          (−) Realocações ───────────────┤
+#                                                         │
+#                                                         ▼
+#                                                DEPÓSITO BANCÁRIO
+
 
 
 # Salário base
 Salário:
-    desc: Salário bruto, o valor base negociado com sua empresa + 13º salário
+    desc: Salário bruto, o valor base negociado com sua empresa. O 13º entra em sumarizações anuais
     contas:
         - 0010 Salário Base
         - 2820 Adiant Quinzenal
@@ -22,9 +43,8 @@ Salário:
 
 
 Extras:
-    desc: PLR, ajudas de custos etc
+    desc: Participação nos Lucros e Resultados
     contas:
-        - 3259 AJUDA DE CUSTO HOME OFFICE
         - 3066 PLR
 
 
@@ -41,8 +61,9 @@ Horas extras:
 
 
 Benefícios líquidos:
-    desc: Valores líquidos que não fazem parte do salário, como ajudas de custo e vale
+    desc: Valores líquidos que não fazem parte do salário, como ajuda para home office e vale
     contas:
+        - 3259 AJUDA DE CUSTO HOME OFFICE
         - ✨ Vale:
             multiplicador: -10
             origem:
@@ -53,13 +74,9 @@ Benefícios líquidos:
 
 
 
-# Benefícios que recebo de outras formas, tangíveis e intangíveis
 Benefícios:
     desc: Benefícios tangíveis e intangíveis como parte patrocinadora da previdência, FGTS, carro, plano de saúde
     contas:
-        - 999 Carro
-
-
         - ✨ Previdência patrocinadora:
             multiplicador: -1
             origem:
@@ -90,7 +107,7 @@ Benefícios:
 
 
 Bruto Total:
-    desc: Salário bruto + horas extras + todos os tipos de benefícios
+    desc: Salário bruto + extras + horas extras + todos os tipos de benefícios
     categorias:
         - Salário
         - Extras
@@ -105,13 +122,40 @@ Realocações e Serviços:
     desc: Partes do Bruto Total que vão para outras contas, como previdência privada e FGTS. E que me retornam em forma de serviços.
     contas:
         - 5590 Prev. Privada Básica
-        - 3913 Contrib.Patrocinadora
-        - 1330 FGTS RecMes - Remun
-        - 1331 FGTS RecMes - 13Sal
+
+
+        - ✨ Prev. Privada Patrocinadora:
+            multiplicador: 1
+            origem:
+                - 3913 Contrib.Patrocinadora
+            demonstrativo_regex:
+                de: ' \(outros\)$'
+                para: ''
+
+
+        - ✨ FGTS realocado:
+            multiplicador: 1
+            origem:
+                - 1330 FGTS RecMes - Remun
+                - 1331 FGTS RecMes - 13Sal
+            demonstrativo_regex:
+                de: ' \(outros\)$'
+                para: ''
+
+
         - ✨ Pagamento do plano de saúde para dependentes:
             multiplicador: 10
             origem:
                 - 3781 Bradesco - Desconto Dependente
+            demonstrativo_regex:
+                de: ' \(outros\)$'
+                para: ''
+
+
+        - ✨ Realocação do Vale:
+            multiplicador: 10
+            origem:
+                - 3179 VA - DESCONTO
             demonstrativo_regex:
                 de: ' \(outros\)$'
                 para: ''
@@ -131,7 +175,7 @@ Co-participações:
 
 
 Impostos:
-    desc: Descontos do governo, ou seja, IR, INSS etc
+    desc: Descontos do governo, IR, INSS etc
     contas:
         - 5560 INSS
         - 9960 INSS 13Salário

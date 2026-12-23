@@ -555,12 +555,26 @@ def contabilidade_total(demonstrativos):
         .astype(
             {
                 col: 'category'
-                for col in "conta demonstrativo categoria".split()
+                for col in "conta demonstrativo".split()
             }
         )
 
-        # Ordena cronologicamente > demonstrativo > conta
-        .sort_values('pagamento demonstrativo categoria'.split())
+        .pipe(
+            lambda table:
+                table.astype(dict(categoria='category'))
+                if 'categoria' in table.columns
+                else table
+        )
+
+        # Ordena cronologicamente > demonstrativo > categoria
+        .pipe(
+            lambda table:
+                table.sort_values('pagamento demonstrativo categoria'.split())
+                if 'categoria' in table.columns
+                else table.sort_values('pagamento demonstrativo'.split())
+
+        )
+
         .reset_index(drop=True)
 
         # ['pagamento competencia_ini competencia_fim cod demonstrativo categoria conta quantidade valor'.split()]
@@ -968,7 +982,7 @@ def sumario(contabilidade, agrupamentos, colunas, mensal=True,format=True):
             lambda table: (
                 table[colunas].resample('ME').sum()
                 if mensal
-                else table[colunas]
+                else table
             )
         )
 
@@ -1030,9 +1044,9 @@ def save_yaml(relatórios, folder=pathlib.Path()):
             {
                 nome: LiteralString(
                     (
-                        relatórios[nome].data
-                        if isinstance(relatórios[nome], pandas.io.formats.style.Styler)
-                        else relatórios[nome]
+                        relatórios[nome]
+                        if isinstance(relatórios[nome], pandas.DataFrame)
+                        else relatórios[nome].data
                     ).to_csv(index=True)
                 )
                 for nome in relatórios.keys()
@@ -1218,6 +1232,8 @@ def main():
 
     demonstrativos=contabil(demonstrativos)
 
+    (colunas, sinteticas, categorias_contas, agrupamentos, legenda) = (None,None,None,None,None)
+
     if args.contas:
         (colunas, sinteticas, categorias_contas, agrupamentos, legenda) = estruturas(
             yaml.safe_load(
@@ -1233,7 +1249,6 @@ def main():
         legenda = None
 
     relatórios = gera_relatórios(demonstrativos,agrupamentos,colunas,legenda)
-
 
     save_yaml(relatórios, folder=args.output)
     
