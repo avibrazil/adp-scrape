@@ -132,15 +132,13 @@ Incluí um `Containerfile` que prepara uma instalação bem integrada.
 O objetivo era rodar o browser em modo _headless_, ou seja, sem precisar abrir uma janela visual.
 Mas o site ADP dá problemas assim, já logo no login.
 
-Então você precisa de um servidor X11 para que a janela do Chromium apareça e rode a extração.
-Isso é moleza no Linux. Mas se o container estiver rodando em Windows, você precisa do [VcXsrv](https://sourceforge.net/projects/vcxsrv/).
-Se o container rodar em macOS, tenha o [XQuartz](https://www.xquartz.org/) rodando.
+Quando executado sem `--headless` (o padrão), o programa inicia um servidor Xvfb isolado para o Chromium e o encerra ao sair. O `Containerfile` instala o Xvfb; ao executar fora do container, instale o pacote Xvfb da sua distribuição Linux. Essa execução requer Linux; no Windows ou macOS, use um container Linux.
 
 ## Rode sem container
 
 Eu rodo isso diretamente no meu servidor Fedora Linux com pacotes similares aos do `Containerfile`.
 
-Não testei, mas este programa deve rodar bem em Windows e macOS se você tiver Python 3, todos os modulos instalados (veja o `Containerfile`), o browser Chrome e o driver para controlá-lo (que, se não me engano, o Selenium baixa automaticamente).
+Para rodar fora de um container, use Linux com Python 3, todos os módulos instalados (veja o `Containerfile`), Chromium, ChromeDriver e Xvfb.
 
 Eu tentei primeiramente usar o Firefox, mas tive problemas de compatibilidade em modo driver com o ADP.
 

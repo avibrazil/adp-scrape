@@ -16,8 +16,10 @@ import gzip
 import urllib
 import logging
 
+
 import yaml
 import dotenv
+import pyvirtualdisplay
 import bs4
 # import pyperclip
 import pandas
@@ -36,6 +38,7 @@ import selenium.webdriver.support.ui
 
 debug = False
 driver = None
+display = None
 
 
 def get_browser_firefox(headless=False):
@@ -66,31 +69,51 @@ def get_browser_firefox(headless=False):
 
 
 def get_browser_chrome(headless=False):
-    global driver
+    global driver,dispaly,debug
 
-    wsize=(1280,1280)
+    wsize=(1920,1280)
 
     # --- Configure Chromium ---
-    service = selenium.webdriver.chrome.service.Service("/usr/bin/chromedriver")
+    if debug:
+        service = selenium.webdriver.chrome.service.Service(
+            service_args=["--verbose"],
+            log_output="/tmp/chromedriver.log"
+        )
+    else:
+        service = selenium.webdriver.chrome.service.Service()
 
     options = selenium.webdriver.chrome.options.Options()
-    options.binary_location = "/usr/bin/chromium-browser"
 
-    # options.add_argument("--no-sandbox")
     options.add_argument("--disable-dev-shm-usage")
-    # options.add_argument("--start-fullscreen")
-    options.add_argument(f"--window-size={wsize[0]},{wsize[1]}")
+    options.add_argument("--remote-debugging-pipe")
 
-
-    if headless:
-        options.add_argument("--headless=new")
+    if headless == 'xvfb':
+        display = pyvirtualdisplay.Display(visible=True, size=wsize, backend="xvfb")
+        display.start()
+        options.add_argument("--start-fullscreen")
+        options.add_argument(f"--display=:{display.display}")
+    else:
         options.add_argument(f"--window-size={wsize[0]},{wsize[1]}")
-        options.add_argument(f"--screen-info={{0,0 {wsize[0]}x{wsize[1]}}}")
 
-    # --- Selenium Manager auto-downloads driver ---
+    if headless == True:
+        options.add_argument("--headless=new")
+
     driver = selenium.webdriver.Chrome(options=options, service=service)
 
+    atexit.register(kill_browser)
+
     return driver
+
+
+
+def kill_browser():
+    global driver
+
+    if driver is not None:
+        driver.quit()
+
+    if display is not None:
+        display.stop()
 
 
 
@@ -176,7 +199,7 @@ def adp_login(driver,usuario,senha):
 
     for c in senha:
         password.send_keys(c)
-        time.sleep(random.random())
+        time.sleep(0.05)
     # password.click()
     # password.send_keys(selenium.webdriver.common.keys.Keys.CONTROL, 'a')
     # password.send_keys(senha)
@@ -253,10 +276,22 @@ def adp_go_demonstrativos(driver):
             selenium.webdriver.common.by.By.CSS_SELECTOR,
             "sdf-link"
         )
+        .shadow_root
+        .find_element(
+            selenium.webdriver.common.by.By.CSS_SELECTOR,
+            "a"
+        )
+        .get_attribute("href")
     )
 
     # Click and wait for new page to be loaded before returning
-    demonstrativos.click()
+    # demonstrativos.click()
+    header_referer = dict(headers=dict(Referer=adp_url()))
+    for demonstrativo in demonstrativos:
+        # ADP se protege e exige requisição HTTP com referer, então mandamos o referer
+        driver.execute_cdp_cmd("Network.enable", {})
+        driver.execute_cdp_cmd("Network.setExtraHTTPHeaders", header_referer)
+        driver.get(demonstrativos)
 
 
 
@@ -267,46 +302,49 @@ def adp_iterate_demonstrativos(driver,start_year):
 
     driver.switch_to.default_content()
 
-    # Espera o frame correto estar disponível e entra nele
-    (
-        selenium.webdriver.support.ui.WebDriverWait(driver, 15)
-        .until(
-            selenium.webdriver.support
-            .expected_conditions
-            .frame_to_be_available_and_switch_to_it(
-                (selenium.webdriver.common.by.By.CSS_SELECTOR,"frame")
+    try:
+        # Espera o frame correto estar disponível e entra nele
+        (
+            selenium.webdriver.support.ui.WebDriverWait(driver, 3)
+            .until(
+                selenium.webdriver.support
+                .expected_conditions
+                .frame_to_be_available_and_switch_to_it(
+                    (selenium.webdriver.common.by.By.CSS_SELECTOR,"frame")
+                )
             )
         )
-    )
 
-    if debug:
-        driver.save_screenshot("selenium-demonstrativos-iter.png")
+        if debug:
+            driver.save_screenshot("selenium-demonstrativos-iter.png")
 
-    # Continua a saga até o frame correto
-    container=(
-        driver
-        .find_element(
-            selenium.webdriver.common.by.By.CSS_SELECTOR,
-            "sfc-shell#shell"
+        # Continua a saga até o frame correto
+        container=(
+            driver
+            .find_element(
+                selenium.webdriver.common.by.By.CSS_SELECTOR,
+                "sfc-shell#shell"
+            )
+            .find_element(
+                selenium.webdriver.common.by.By.CSS_SELECTOR,
+                "waypoint-bmprog"
+            )
+            .shadow_root
+            .find_element(
+                selenium.webdriver.common.by.By.CSS_SELECTOR,
+                "iframe#BMPROG"
+            )
         )
-        .find_element(
-            selenium.webdriver.common.by.By.CSS_SELECTOR,
-            "waypoint-bmprog"
-        )
-        .shadow_root
-        .find_element(
-            selenium.webdriver.common.by.By.CSS_SELECTOR,
-            "iframe#BMPROG"
-        )
-    )
 
-    (
-        selenium.webdriver.support.ui.WebDriverWait(driver, 15).until(
-            selenium.webdriver.support
-            .expected_conditions
-            .frame_to_be_available_and_switch_to_it(container)
+        (
+            selenium.webdriver.support.ui.WebDriverWait(driver, 15).until(
+                selenium.webdriver.support
+                .expected_conditions
+                .frame_to_be_available_and_switch_to_it(container)
+            )
         )
-    )
+    except:
+        pass
 
     tab_navigator = driver.current_window_handle
 
@@ -936,10 +974,11 @@ def save_pdf(demonstrativos, folder=pathlib.Path()):
 
 
 
-def sumario(contabilidade, agrupamentos, colunas, mensal=True,format=True):
+def sumario(contabilidade, agrupamentos, colunas, resample=None, format=True):
     """
-    Faz sumarizações por demonstrativo (mensal=False) ou por mês (mensal=True).
-    Se format=True, returna um DataFrame formatado.
+    Faz sumarizações por demonstrativo (resample=None), por mês (resample='ME'),
+    ou anual (resample='YE')
+    Se format=True, retorna um DataFrame formatado.
     """
 
     return (
@@ -980,8 +1019,8 @@ def sumario(contabilidade, agrupamentos, colunas, mensal=True,format=True):
         # daquele mês
         .pipe(
             lambda table: (
-                table[colunas].resample('ME').sum()
-                if mensal
+                table[colunas].resample(resample).sum()
+                if resample
                 else table
             )
         )
@@ -990,7 +1029,7 @@ def sumario(contabilidade, agrupamentos, colunas, mensal=True,format=True):
             lambda table: (
                 (
                     table.style.format('R$ {:,.2f}')
-                    if mensal
+                    if resample
                     else table.style.format('R$ {:,.2f}', subset=colunas)
                 )
                 if format
@@ -1009,8 +1048,9 @@ def gera_relatórios(demonstrativos,agrupamentos=None,colunas=None,legenda=None)
     relatórios["Contabilidade detalhada"]     = total
 
     if 'categoria' in total.columns:
-        relatórios["Sumário por demonstrativo"]   = sumario(total,agrupamentos, colunas, mensal=False,format=True)
-        relatórios["Sumário mensal"]              = sumario(total,agrupamentos, colunas,mensal=True,format=True)
+        relatórios["Sumário por demonstrativo"]   = sumario(total,agrupamentos, colunas, format=True)
+        relatórios["Sumário mensal"]              = sumario(total,agrupamentos, colunas, format=True, resample='ME')
+        relatórios["Sumário anual" ]              = sumario(total,agrupamentos, colunas, format=True, resample='YE')
         relatórios["Médias mensais anualizadas"]  = medias_mensais_anualizadas(relatórios["Sumário mensal"].data, colunas, format=True)
 
         # Último relatório é o mais importante e deve aparecer primeiro
@@ -1091,9 +1131,8 @@ def cli_args():
     )
     parser.add_argument(
         "--headless",
-        action=argparse.BooleanOptionalAction,
         default=os.getenv("HEADLESS", "false").lower() in true_set,
-        help="Executa o navegador (Chromium) sem janela nehuma (só que não funciona) (use --no-headless para ver o navegador trabalhando; default $HEADLESS ou falso)",
+        help="Executa Chromium sem interface gráfica ou dentro de um X11 Xvfb (--headless=xvfb) (o login ADP pode falhar; por padrão usa Xvfb; default: $HEADLESS ou falso)",
     )
     parser.add_argument(
         "--shortcut",
@@ -1159,12 +1198,6 @@ def cli_args():
 
 
 
-def kill_browser():
-    global driver
-    driver.quit()
-
-
-
 def estruturas(grupos_categorias_contas):
     """
     Extrai das contas.yaml 4 estruturas de dados que serão usadas em relatórios
@@ -1221,9 +1254,6 @@ def main():
     if args.shortcut:
         demonstrativos=load_pickle(args.output)
     else:
-        # Garante morte do browser mesmo em situação de excessão
-        atexit.register(kill_browser)
-
         driver=get_browser_chrome(args.headless)
         adp_login(driver,usuario=args.adp_user,senha=args.adp_password)
         adp_go_demonstrativos(driver)
@@ -1268,16 +1298,3 @@ def main():
 if __name__ == "__main__":
     main()
 
-
-
-# Legendas:
-#     Bruto:               Salário bruto, o valor base negociado com sua empresa
-#     Horas extras:        Valores decorrentes de horas extras trabalhadas
-#     Benefícios:          Benefícios tangíveis e intangíveis como parte patrocinadora da previdência, FGTS, carro, plano de saúde
-#     Benefícios líquidos: Valores líquidos que não fazem parte do salário, como ajudas de custo e vale
-#     Bruto Total:         Salário bruto + horas extras + todos os tipos de benefícios
-#     Alocações:           Valores subtraídos do salário que vão para você mas não na sua conta bancária, como sua parte da previdência privada
-#     Co-participações:    Valores subtraídos do salário e que pagam por certos serviços como plano de saúde, parcela do vale etc
-#     Impostos:            IR, INSS
-#     Depósito Bancário:   Valores que efetivamente são depositados em sua conta bancária
-#     Ganho Real:          O bruto total menos impostos e co-participações
