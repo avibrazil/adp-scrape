@@ -1302,7 +1302,7 @@ def main():
 
     demonstrativos = contabil(demonstrativos)
 
-    if args.pickle and args.contas is not None:
+    if args.pickle:
         save_pickle(demonstrativos, folder=args.output)
 
     if args.pdf:
