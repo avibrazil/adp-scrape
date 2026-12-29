@@ -88,6 +88,7 @@ def get_browser_chrome(headless=False):
     options.add_argument("--remote-debugging-pipe")
 
     if headless == 'xvfb':
+        logging.debug("Criando um display X11 virtual frame buffer para Chromium para simular ambiente headless...")
         display = pyvirtualdisplay.Display(visible=True, size=wsize, backend="xvfb")
         display.start()
         options.add_argument("--start-fullscreen")
@@ -96,6 +97,7 @@ def get_browser_chrome(headless=False):
         options.add_argument(f"--window-size={wsize[0]},{wsize[1]}")
 
     if headless == True:
+        logging.debug("Chromium headless (que não funciona com ADP)...")
         options.add_argument("--headless=new")
 
     driver = selenium.webdriver.Chrome(options=options, service=service)
@@ -295,10 +297,20 @@ def adp_go_demonstrativos(driver):
 
 
 
-def adp_iterate_demonstrativos(driver,start_year):
+def adp_hash_demonstrativo(demonstrativo):
+    """
+    Calcula um simples hash único para 1 demonstrativo baseado em sua
+    data de pagamento e código ADP.
+    """
+    return f"{demonstrativo.pagamento:%Y-%m-%d}:{demonstrativo.codigo}"
+
+
+
+def adp_iterate_demonstrativos(driver,start_year,demonstrativos=None):
     logging.debug("Iterando demonstrativos...")
 
-    demonstrativos=list()
+    if demonstrativos is None:
+        demonstrativos=dict()
 
     driver.switch_to.default_content()
 
@@ -392,7 +404,7 @@ def adp_iterate_demonstrativos(driver,start_year):
                 # Só continua se há o número certo de colunas
                 # Coleta URL e metadados de todos os demonstrativos do mês
                 # selecionado e guarda na lista de demonstrativos.
-                demonstrativos.append(types.SimpleNamespace(
+                demonstrativo = types.SimpleNamespace(
                     url          = urllib.parse.urljoin(
                         driver.current_url,
                         (
@@ -409,14 +421,34 @@ def adp_iterate_demonstrativos(driver,start_year):
                         for t in cols[2].text.strip().split(' a ')
                     ],
                     pagamento    = datetime.datetime.strptime(cols[3].text.strip(), '%d/%m/%Y').date(),
-                ))
+                )
 
-                logging.debug("Encontrado demonstrativo pago em %s", demonstrativos[-1].pagamento)
+                h=adp_hash_demonstrativo(demonstrativo)
+
+                if h not in demonstrativos:
+                    demonstrativos[h]=demonstrativo
+                    logging.info(
+                        "Encontrado novo contracheque pago em %s (%s)",
+                        demonstrativos[h].pagamento,
+                        demonstrativos[h].tipo
+                    )
+                else:
+                    logging.info(
+                        "Contracheque pago em %s (%s) já registrado",
+                        demonstrativos[h].pagamento,
+                        demonstrativos[h].tipo
+                    )
+
+
 
     # Com os metadados de cada demonstrativo disponíveis, vamos extrair cada
     # demonstrativo em sí, acessando sua URL específica
     header_referer = dict(headers=dict(Referer=adp_url()))
-    for demonstrativo in demonstrativos:
+    for _,demonstrativo in demonstrativos.items():
+        if hasattr(demonstrativo,'pdf') and hasattr(demonstrativo,'tables'):
+            # Este demonstrativo já está completo
+            continue
+
         # ADP se protege e exige requisição HTTP com referer, então mandamos o referer
         driver.execute_cdp_cmd("Network.enable", {})
         driver.execute_cdp_cmd("Network.setExtraHTTPHeaders", header_referer)
@@ -504,7 +536,7 @@ def contabil(demonstrativos):
     Cada dict da lista demonstrativos passará a conter a chave `contabil` com um
     pandas.DataFrame muito útil.
     """
-    for d in demonstrativos:
+    for _,d in demonstrativos.items():
         if not len(d.tables)>5:
             continue
 
@@ -584,7 +616,7 @@ def contabilidade_total(demonstrativos):
         pandas.concat(
             [
                 d.contabil
-                for d in demonstrativos
+                for _,d in demonstrativos.items()
                 if hasattr(d,'contabil')
             ]
         )
@@ -626,7 +658,7 @@ def calcula_sinteticas(demonstrativos, sinteticas):
     demonstrativo, mas que são úteis para contabilidade.
     """
 
-    for d in demonstrativos:
+    for _,d in demonstrativos.items():
         if hasattr(d,'contabil'):
             contas_sinteticas = [
                 (
@@ -671,7 +703,7 @@ def categorização(demonstrativos, contas_categorias, agrupamentos):
     """
     sem_categoria = None
 
-    for d in demonstrativos:
+    for _,d in demonstrativos.items():
         if hasattr(d,'contabil'):
             d.contabil = (
                 d.contabil
@@ -848,7 +880,7 @@ def categorização(demonstrativos, contas_categorias, agrupamentos):
 
     demonstrativos=calcula_sinteticas(demonstrativos, sinteticas)
 
-    for d in demonstrativos:
+    for _,d in demonstrativos.items():
         if hasattr(d,'contabil'):
             d.contabil = (
                 d.contabil
@@ -961,14 +993,16 @@ def load_pickle(folder=pathlib.Path()):
     if compressed.exists():
         with gzip.open(compressed, 'rb') as f:
             return pickle.load(f)
-
-    with uncompressed.open('rb') as f:
-        return pickle.load(f)
+    elif uncompressed.exists():
+        with uncompressed.open('rb') as f:
+            return pickle.load(f)
+    else:
+        return None
 
 
 
 def save_pdf(demonstrativos, folder=pathlib.Path()):
-    for d in demonstrativos:
+    for _,d in demonstrativos.items():
         with (folder / f"{d.pagamento:%Y.%m.%d} {d.tipo}.pdf").open('wb') as f:
             f.write(d.pdf)
 
@@ -1248,17 +1282,18 @@ def main():
 
     args=cli_args()
     debug=args.debug
-    logging.basicConfig(level=logging.DEBUG if debug else logging.WARNING)
+    logging.basicConfig(level=logging.DEBUG if debug else logging.INFO)
     logging.getLogger("urllib3.connectionpool").setLevel(logging.WARNING)
 
-    if args.shortcut:
-        demonstrativos=load_pickle(args.output)
-    else:
+    # Tenta usar um cache antigo
+    demonstrativos=load_pickle(args.output)
+
+    if not args.shortcut:
         driver=get_browser_chrome(args.headless)
         adp_login(driver,usuario=args.adp_user,senha=args.adp_password)
         adp_go_demonstrativos(driver)
 
-        demonstrativos=adp_iterate_demonstrativos(driver,args.start_year)
+        demonstrativos=adp_iterate_demonstrativos(driver, args.start_year, demonstrativos)
 
     demonstrativos=contabil(demonstrativos)
 

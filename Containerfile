@@ -4,13 +4,25 @@
 
 
 # RUN CONTAINER:
-#
+# 
+# IMAGE=ghcr.io/avibrazil/contrachequeadp
+# # IMAGE=adpscrape
 # podman run --rm \
 #    --userns=keep-id \
 #    --env-file "$HOME/Nextcloud.async/Documents/Olerites/Air Products/.env" \
 #    -v "$HOME/Nextcloud.async/Documents/Olerites/Air Products/contas.AirProducts.yaml:/host/contas.yaml:ro" \
 #    -v "$HOME/Nextcloud.async/Documents/Olerites/Air Products:/host/contracheque" \
-#    adpscrape
+#    $IMAGE
+#
+# RUN CONTAINER with WSLC on Windows
+#
+# cd contracheques
+# wslc run --rm `
+#    --env-file .env `
+#    -v "contas.AirProducts.yaml:/host/contas.yaml:ro" `
+#    -v ".:/host/contracheque" `
+#    ghcr.io/avibrazil/contrachequeadp
+#
 
 FROM fedora
 
@@ -53,3 +65,10 @@ WORKDIR /home/extractor
 ADD adpscrape.py .
 
 ENTRYPOINT ["python", "adpscrape.py", "--headless=xvfb", "--contas=/host/contas.yaml", "--output=/host/contracheque"]
+
+LABEL org.opencontainers.image.source = "https://github.com/avibrazil/adp-scrape"
+LABEL org.opencontainers.image.description="Extrai contracheques de ADP e faz relatórios e sumarizações"
+LABEL org.opencontainers.image.licenses="MIT"
+LABEL org.opencontainers.image.version="1.0.0"
+LABEL org.opencontainers.image.title="Contracheque ADP"
+LABEL org.opencontainers.image.vendor="Avi Alkalay"
