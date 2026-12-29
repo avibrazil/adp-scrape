@@ -84,8 +84,13 @@ def get_browser_chrome(headless=False):
 
     options = selenium.webdriver.chrome.options.Options()
 
-    options.add_argument("--disable-dev-shm-usage")
+    # More modern communication between Selenium and Chrome
     options.add_argument("--remote-debugging-pipe")
+
+    # Better support into containers and not giving up on security because
+    # Chrome doesn't run as root
+    options.add_argument("--no-sandbox")
+    options.add_argument("--disable-dev-shm-usage")
 
     if headless == 'xvfb':
         logging.debug("Criando um display X11 virtual frame buffer para Chromium para simular ambiente headless...")
@@ -241,7 +246,7 @@ def adp_go_demonstrativos(driver):
 
     # Espera o frame correto ficar disponível
     (
-        selenium.webdriver.support.ui.WebDriverWait(driver, 10).until(
+        selenium.webdriver.support.ui.WebDriverWait(driver, 15).until(
             selenium.webdriver.support
             .expected_conditions
             .frame_to_be_available_and_switch_to_it(
@@ -317,7 +322,7 @@ def adp_iterate_demonstrativos(driver,start_year,demonstrativos=None):
     try:
         # Espera o frame correto estar disponível e entra nele
         (
-            selenium.webdriver.support.ui.WebDriverWait(driver, 3)
+            selenium.webdriver.support.ui.WebDriverWait(driver, 15)
             .until(
                 selenium.webdriver.support
                 .expected_conditions
@@ -1201,7 +1206,7 @@ def cli_args():
     parser.add_argument(
         "--contas",
         type=pathlib.Path,
-        default=os.getenv("CONTAS"),
+        default=os.getenv("CONTAS",None),
         help="Arquivo YAML com nomes e características de contas que aparecem no demonstrativo (default: $CONTAS ou categorias padrão)",
     )
     parser.add_argument(
@@ -1293,9 +1298,19 @@ def main():
         adp_login(driver,usuario=args.adp_user,senha=args.adp_password)
         adp_go_demonstrativos(driver)
 
-        demonstrativos=adp_iterate_demonstrativos(driver, args.start_year, demonstrativos)
+        demonstrativos = adp_iterate_demonstrativos(driver, args.start_year, demonstrativos)
 
-    demonstrativos=contabil(demonstrativos)
+    demonstrativos = contabil(demonstrativos)
+
+    if args.pickle and args.contas is not None:
+        save_pickle(demonstrativos, folder=args.output)
+
+    if args.pdf:
+        save_pdf(demonstrativos, folder=args.output)
+
+
+    # Após o básico (PDFs etc), usaremos a semântica de contas para
+    # calcular sumarizações...
 
     (colunas, sinteticas, categorias_contas, agrupamentos, legenda) = (None,None,None,None,None)
 
@@ -1318,10 +1333,8 @@ def main():
     save_yaml(relatórios, folder=args.output)
     
     if args.pickle:
+        # Salva pickle novamente, mas agora com as contas
         save_pickle(demonstrativos, folder=args.output)
-
-    if args.pdf:
-        save_pdf(demonstrativos, folder=args.output)
 
     if args.excel:
         save_xls(relatórios, folder=args.output)
