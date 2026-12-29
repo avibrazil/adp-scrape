@@ -4,8 +4,16 @@ Este programa acessa https://expert.hcm.adp.com/adpweb e extrai todos os seus ol
 Grava-os em planilha Excel, PDFs e arquivo pickle com dados puros e processados para contabilidade, análise e visualização.
 
 Usa o Chromium com Selenium.
+Opcionalmente com a ajuda de um X11 virtual frame buffer para ser possível rodar dentro de um container
+ou servidor em modo headless.
+O modo headless do próprio Chromium não funciona com o site ADP: falha no login. Por isso lancei mão do Xvfb.
 
-Uso na linha de comando:
+Eu uso este programa todo mês para pegar meus contracheques, acompanhar minha renda e integrar os dados extraídos no
+meu [Investorzilla](https://github.com/avibrazil/investorzilla).
+
+## Uso
+
+### Na linha de comando (do Linux com UI)
 
 ```shell
 usage: adpscrape.py [-h] [--adp-user ADP_USER] [--adp-password ADP_PASSWORD] [--start-year START_YEAR]
@@ -17,8 +25,8 @@ options:
   --adp-user ADP_USER            ADP username (default: $ADP_USER environment variable)
   --adp-password ADP_PASSWORD    ADP password (default: $ADP_PASSWORD environment variable)
   --start-year START_YEAR        Começa a extração a partir deste ano (default: $ADP_SINCE ou ano passado)
-  --headless, --no-headless      Executa o navegador (Chromium) sem janela nehuma (só que não funciona) (use --no-headless para
-                                 ver o navegador trabalhando; default $HEADLESS ou falso)
+  --headless                     Executa o navegador (Chromium) sem janela nehuma (só que não funciona) (default $HEADLESS ou falso)
+  --headless=xvfb                Chromium dentro de um X11 virtual frame buffer, para simular headless
   --excel, --no-excel            Salva planilha Excel com diversas visões (default: $EXCEL ou salva sim)
   --pdf, --no-pdf                Salva PDFs dos demonstrativos (use --no-pdf para não salvar; default: $PDF ou salva sim)
   --pickle, --no-pickle          Salva arquivo Pickle com tudo o que foi extraido e dados processados (default: $PICKLE ou
@@ -29,13 +37,44 @@ options:
 
 Todos esses parâmetros podem também ser passados no arquivo `.env`. Veja exemplo em [.env.example](.env.example).
 
-Eu uso este programa todo mês para pegar meus olerites, acompanhar minha renda e integrar os dados extraídos no
-meu [Investorzilla](https://github.com/avibrazil/investorzilla).
+
+### Uso com container (altamente recomendado)
+
+Crie uma pasta onde tudo será salvo, por exemplo com nome `contracheques`.
+
+Dentro dela crie o arquivo `.env` (use [.env.example](.env.example)) só com seu usuário e senha.
+
+Coloque também o arquivo [contas.AirProducts.yaml](contas.AirProducts.yamlucts.yaml).
+
+#### Podman
+```shell
+cd contracheques
+IMAGE=ghcr.io/avibrazil/contrachequeadp
+# IMAGE=adpscrape
+podman run --rm \
+   --userns=keep-id \
+   --env-file .env \
+   -v "./contas.AirProducts.yaml:/host/contas.yaml:ro" \
+   -v ".:/host/contracheque" \
+   $IMAGE
+```
+
+#### Windows Subsystem for Linux Containers (WSLC)
+```shell
+cd contracheques
+wslc run --rm `
+   --env-file .env `
+   -v "./contas.AirProducts.yaml:/host/contas.yaml:ro" `
+   -v ".:/host/contracheque" `
+   ghcr.io/avibrazil/contrachequeadp
+```
+
 
 ## O que ele exporta
 
 Este programa cria os seguintes arquivos:
 
+- Sumário em YAML para usar com [report-viewer.html](report-viewer.html)
 - Planilha Excel com algumas visões detalhadas e sumarizadas de todos os meses
 - Arquivos PDF, um para cada demonstrativo encontrado (mensal, adiantamento, 13o.)
 - Arquivo Pickle com todos os dados originais extraídos e algumas sumarizações

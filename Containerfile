@@ -17,12 +17,11 @@
 # RUN CONTAINER with WSLC on Windows
 #
 # cd contracheques
-# IMAGEIMAGE
-# IMAGEIMAGE
-# IMAGEIMAGE
-# IMAGEIMAGE
-# IMAGEIMAGE
-#
+# wslc run --rm `
+#    --env-file .env `
+#    -v "./contas.AirProducts.yaml:/host/contas.yaml:ro" `
+#    -v ".:/host/contracheque" `
+#    ghcr.io/avibrazil/contrachequeadp
 
 FROM fedora
 
