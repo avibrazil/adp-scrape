@@ -19,7 +19,7 @@
 # cd contracheques
 # wslc run --rm `
 #    --env-file .env `
-#    -v "contas.AirProducts.yaml:/host/contas.yaml:ro" `
+#    -v "./contas.AirProducts.yaml:/host/contas.yaml:ro" `
 #    -v ".:/host/contracheque" `
 #    ghcr.io/avibrazil/contrachequeadp
 #
