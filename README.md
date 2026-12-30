@@ -41,11 +41,17 @@ Todos esses parâmetros podem também ser passados no arquivo `.env`. Veja exemp
 
 ### Uso com container (altamente recomendado)
 
+Chromium com Selenium para acessar ADP em modo pseudo-headless exige uma
+configuração complexa de pacotes Linux, com display X11 virtual (Xvfb) e
+bibliotes GL específicas. A [imagem de container que preparei](Containerfile)
+já contém tudo isso instalado, integrado e testado. E roda bem em qualquer
+plataforma com Docker ou Podman. Então prefira este método de execução.
+
 Crie uma pasta onde tudo será salvo, por exemplo com nome `contracheques`.
 
 Dentro dela crie o arquivo `.env` (use [.env.example](.env.example)) só com seu usuário e senha.
 
-Coloque também o arquivo [contas.AirProducts.yaml](contas.AirProducts.yamlucts.yaml).
+Coloque também o arquivo [contas.AirProducts.yaml](contas.AirProducts.yaml).
 
 #### Podman
 ```shell
