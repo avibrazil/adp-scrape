@@ -1,6 +1,6 @@
-# BUILD CONTAINER:
+# BUILD CONTAINER and PUSH to GHCR:
 #
-# podman build -t adpscrape .
+# make image
 
 
 # RUN CONTAINER:
@@ -64,10 +64,3 @@ WORKDIR /home/extractor
 ADD adpscrape.py .
 
 ENTRYPOINT ["python", "adpscrape.py", "--headless=xvfb", "--contas=/host/contas.yaml", "--output=/host/contracheque"]
-
-LABEL org.opencontainers.image.title          "Contracheque ADP"
-LABEL org.opencontainers.image.description    "Extrai contracheques de ADP e faz relatórios e sumarizações"
-LABEL org.opencontainers.image.vendor         "Avi Alkalay"
-LABEL org.opencontainers.image.source         "https://github.com/avibrazil/adp-scrape"
-LABEL org.opencontainers.image.licenses       "MIT"
-LABEL org.opencontainers.image.version        "1.0.0"
