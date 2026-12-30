@@ -2,6 +2,7 @@
 
 import datetime
 import time
+import random
 import os
 import atexit
 import io
@@ -15,6 +16,8 @@ import pickle
 import gzip
 import urllib
 import logging
+import pprint
+
 
 
 import yaml
@@ -657,6 +660,28 @@ def contabilidade_total(demonstrativos):
 
 
 
+def mascaramento(demonstrativos,contas_nao_mascaraveis):
+    """
+    Multiplica tudo por um valor randômico qualquer (menos contas
+    onde proporcional==False) para que eu possa apresentar a solução
+    sem revelar valores reais do meu salário.
+    """
+    mascara = random.uniform(4, 31)
+
+    for _,d in demonstrativos.items():
+        if hasattr(d,'contabil'):
+            d.contabil.update(
+                d.contabil
+                .query("conta not in @contas_nao_mascaraveis")
+                .assign(
+                    valor=lambda table: table.valor * mascara
+                )
+            )
+    
+    return demonstrativos
+
+
+
 def calcula_sinteticas(demonstrativos, sinteticas):
     """
     Calcula contas sintéticas, que são contas virtuais que não existem no
@@ -1216,6 +1241,12 @@ def cli_args():
         help="Pasta para escrever resultados (default: $OUTPUT ou pasta atual)",
     )
     parser.add_argument(
+        "-m", "--mascara",
+        action=argparse.BooleanOptionalAction,
+        default=os.getenv("MASCARA", "false").lower() in true_set,
+        help="Mascara/esconde valores proporcionais, para efeito de apresentação",
+    )
+    parser.add_argument(
         "-d", "--debug",
         action=argparse.BooleanOptionalAction,
         default=os.getenv("DEBUG", "false").lower() in true_set,
@@ -1251,11 +1282,10 @@ def estruturas(grupos_categorias_contas):
     colunas = list(grupos_categorias_contas.keys())
 
     sinteticas = {
-        **{
-            **c
-            for c in item['contas'] if isinstance(c, dict)
-        }
-        for _,item in grupos_categorias_contas.items() if 'contas' in item
+        conta: config
+        for categoria in grupos_categorias_contas.values()
+        for item in categoria.get('contas', []) if isinstance(item, dict)
+        for conta, config in item.items() if isinstance(config, dict) and 'origem' in config
     }
 
     categorias_contas = {
@@ -1266,17 +1296,27 @@ def estruturas(grupos_categorias_contas):
         for cat,item in grupos_categorias_contas.items() if 'contas' in item
     }
 
-    agrupamentos={
+    agrupamentos = {
         grp: item['categorias']
         for grp,item in grupos_categorias_contas.items() if 'categorias' in item
     }
+
+    contas_nao_mascaraveis = [
+        conta
+        for grupo in grupos_categorias_contas.values()
+        for item in grupo.get('contas', [])
+        for conta, config in (
+            item.items() if isinstance(item, dict)
+            else [(item, {})]
+        ) if config.get('proporcional', True) is False
+    ]
 
     legenda = {
         col: item['desc']
         for col,item in grupos_categorias_contas.items() if 'desc' in item
     }
 
-    return colunas, sinteticas, categorias_contas, agrupamentos, legenda
+    return colunas, sinteticas, categorias_contas, agrupamentos, contas_nao_mascaraveis, legenda
 
 
 
@@ -1312,14 +1352,22 @@ def main():
     # Após o básico (PDFs etc), usaremos a semântica de contas para
     # calcular sumarizações...
 
-    (colunas, sinteticas, categorias_contas, agrupamentos, legenda) = (None,None,None,None,None)
+    (colunas, sinteticas, categorias_contas, agrupamentos, contas_nao_mascaraveis, legenda) = (None,None,None,None,None,None)
 
     if args.contas:
-        (colunas, sinteticas, categorias_contas, agrupamentos, legenda) = estruturas(
+        (colunas, sinteticas, categorias_contas, agrupamentos, contas_nao_mascaraveis, legenda) = estruturas(
             yaml.safe_load(
                 pathlib.Path(args.contas).read_text()
             )
         )
+
+        logging.debug("Contas sintéticas:\n%s", pprint.pformat(sinteticas))
+        logging.debug("Categorias de contas:\n%s", pprint.pformat(categorias_contas))
+        logging.debug("Grandes agrupamentos:\n%s", pprint.pformat(agrupamentos))
+        logging.debug("Contas em que não se aplica mascaramento:\n%s", pprint.pformat(contas_nao_mascaraveis))
+
+        if args.mascara:
+            demonstrativps = mascaramento(demonstrativos,contas_nao_mascaraveis)
 
         demonstrativos = calcula_sinteticas(demonstrativos, sinteticas)
 

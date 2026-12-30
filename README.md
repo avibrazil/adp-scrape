@@ -27,6 +27,7 @@ options:
   --start-year START_YEAR        Começa a extração a partir deste ano (default: $ADP_SINCE ou ano passado)
   --headless                     Executa o navegador (Chromium) sem janela nehuma (só que não funciona) (default $HEADLESS ou falso)
   --headless=xvfb                Chromium dentro de um X11 virtual frame buffer, para simular headless
+  -m, --mascara                  Mascara/esconde valores proporcionais, para efeito de apresentação
   --excel, --no-excel            Salva planilha Excel com diversas visões (default: $EXCEL ou salva sim)
   --pdf, --no-pdf                Salva PDFs dos demonstrativos (use --no-pdf para não salvar; default: $PDF ou salva sim)
   --pickle, --no-pickle          Salva arquivo Pickle com tudo o que foi extraido e dados processados (default: $PICKLE ou

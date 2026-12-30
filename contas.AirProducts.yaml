@@ -63,7 +63,8 @@ Horas extras:
 Benefícios líquidos:
     desc: Valores líquidos que não fazem parte do salário, como ajuda para home office e vale
     contas:
-        - 3259 AJUDA DE CUSTO HOME OFFICE
+        - 3259 AJUDA DE CUSTO HOME OFFICE:
+            proporcional: False
         - ✨ Vale:
             multiplicador: -10
             origem:
@@ -166,11 +167,16 @@ Realocações e Serviços:
 Co-participações:
     desc: Valores subtraídos do salário e que pagam por certos serviços como plano de saúde, parcela do vale etc
     contas:
-        - 3179 VA - DESCONTO
-        - 3781 Bradesco - Desconto Dependente
-        - 3783 Bradesco - COPARTICIPAÇÃO TITULAR
-        - 3784 BRADESCO - COPARTICIPAÇÃO DEPENDENT
-        - 5321 Seguro de Vida Desc.Autorizado
+        - 3179 VA - DESCONTO:
+            proporcional: False
+        - 3781 Bradesco - Desconto Dependente:
+            proporcional: False
+        - 3783 Bradesco - COPARTICIPAÇÃO TITULAR:
+            proporcional: False
+        - 3784 BRADESCO - COPARTICIPAÇÃO DEPENDENT:
+            proporcional: False
+        - 5321 Seguro de Vida Desc.Autorizado:
+            proporcional: False
 
 
 
