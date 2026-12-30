@@ -36,23 +36,23 @@ FROM fedora
 
 RUN    dnf -y --setopt=tsflags=nodocs --setopt=install_weak_deps=False upgrade \
     && dnf -y --setopt=tsflags=nodocs --setopt=install_weak_deps=False install \
-            selenium-manager \
+            libglvnd-gles \
+            xorg-x11-server-Xvfb \
             chromium \
             chromium-headless \
+            selenium-manager \
             chromedriver \
-            xorg-x11-server-Xvfb \
             python-unversioned-command \
-            python3-pyyaml \
-            python3-pandas \
-            python3-tabulate \
-            python3-jinja2 \
-            python3-beautifulsoup4 \
-            python3-pyvirtualdisplay \
-            python3-selenium \
-            python3-openpyxl \
             python3-dotenv \
             python3-dotenv+cli \
-            libglvnd-gles \
+            python3-pyvirtualdisplay \
+            python3-pyyaml \
+            python3-tabulate \
+            python3-jinja2 \
+            python3-selenium \
+            python3-beautifulsoup4 \
+            python3-pandas \
+            python3-openpyxl \
     && dnf clean all \
     && useradd -m extractor \
     && mkdir -p /host/contracheque \
