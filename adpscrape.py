@@ -1104,6 +1104,75 @@ def sumario(contabilidade, agrupamentos, colunas, resample=None, format=True):
 
 
 
+def sankey(sumário,agrupamentos):
+    """
+    Cria um gráfico Sankey com base no sumário de demonstrativos.
+    sumário é um dict simples com categoria->valor.
+    agrupamentos define como as categorias se agrupam em nós.
+    """
+    import plotly.graph_objects
+
+    conexões=list()
+    inode=list()
+    inode_val=list()
+
+    # Define as conexões de entrada e saída para cada nó.
+    # Resultado é [(entrada1,nó1,valor1),(entrada2,nó1,valor2),(nó1,nó2,valor3),...]
+    prev_node=None
+    for node in agrupamentos:
+        # Itera cada nó e monta suas conexões de entrada e saída.
+        # Se o valor for negativo, caracteriza um fluxo de
+        # saída do nó e acumula o valor para um ajuste posterior.
+        # Se positivo, caracteriza um fluxo de entrada.
+        ajustável = None
+        ajuste = 0
+        for cat in agrupamentos[node]:
+            if sumário[cat]>=0:
+                conexões.append((cat,node,sumário[cat]))
+                ajustável = len(conexões)-1
+            else:
+                conexões.append((prev_node,cat,-sumário[cat]))
+                ajuste += sumário[cat]
+        if ajustável is not None:
+            conexões[ajustável] = (
+                conexões[ajustável][0],
+                conexões[ajustável][1],
+                conexões[ajustável][2] + ajuste
+            )
+        prev_node=node
+
+    # Converte o nome do nó num índice numérico, do jeito que o plotly exige,
+    # e adiciona o valor do nó na label
+    for a in conexões:
+        if a[0] not in inode:
+            inode.append(a[0])
+            inode_val.append(f"{a[0]}<br>R${sumário[a[0]]:0,.2f}")
+    for a in conexões:
+        if a[1] not in inode:
+            inode.append(a[1])
+            inode_val.append(f"{a[1]}<br>R${sumário[a[1]]:0,.2f}")
+
+    return plotly.graph_objects.Figure(
+        plotly.graph_objects.Sankey(
+            arrangement = "fixed",
+            valueformat = "0,.2f",
+            # valueprefix = "R$ ",
+            node=dict(
+                label=inode_val,
+                pad=200,
+                thickness=20,
+                sort="input"
+            ),
+            link=dict(
+                source  = [inode.index(con[0]) for con in conexões],
+                target  = [inode.index(con[1]) for con in conexões],
+                value   = [con[2]              for con in conexões]
+            ),
+        )
+    )
+
+
+
 def gera_relatórios(demonstrativos,agrupamentos=None,colunas=None,legenda=None):
     relatórios=dict()
 
