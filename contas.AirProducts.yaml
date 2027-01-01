@@ -71,12 +71,11 @@ Benefícios líquidos:
                 - 3179 VA - DESCONTO
             demonstrativo_regex:
                 de: ' \(outros\)$'
-                para: ''
 
 
 
-Benefícios:
-    desc: Benefícios tangíveis e intangíveis como parte patrocinadora da previdência, FGTS, carro, plano de saúde
+Previdência patrocinada:
+    desc: Parte da patrocinadora para previdência privada
     contas:
         - ✨ Previdência patrocinadora:
             multiplicador: -1
@@ -84,9 +83,24 @@ Benefícios:
                 - 3913 Contrib.Patrocinadora
             demonstrativo_regex:
                 de: ' \(outros\)$'
-                para: ''
 
 
+
+Subsídio do seguro saúde:
+    desc: Plano de saúde para dependentes, pago pela empresa
+    contas:
+        - ✨ Valor do plano de saúde para dependentes:
+            multiplicador: -10
+            origem:
+                - 3781 Bradesco - Desconto Dependente
+            demonstrativo_regex:
+                de: ' \(outros\)$'
+
+
+
+FGTS recolhido:
+    desc: Recolhimento do FGTS
+    contas:
         - ✨ FGTS recolhido:
             multiplicador: -1
             origem:
@@ -94,16 +108,6 @@ Benefícios:
                 - 1331 FGTS RecMes - 13Sal
             demonstrativo_regex:
                 de: ' \(outros\)$'
-                para: ''
-
-
-        - ✨ Valor do plano de saúde para dependentes:
-            multiplicador: -10
-            origem:
-                - 3781 Bradesco - Desconto Dependente
-            demonstrativo_regex:
-                de: ' \(outros\)$'
-                para: ''
 
 
 
@@ -114,13 +118,15 @@ Bruto Total:
         - Extras
         - Horas extras
         - Benefícios líquidos
-        - Benefícios
+        - Previdência patrocinada
+        - Subsídio do seguro saúde
+        - FGTS recolhido
 
 
 
 # Deve resultar em valor negativo pois são descontos ao Bruto Total
-Realocações e Serviços:
-    desc: Partes do Bruto Total que vão para outras contas, como previdência privada e FGTS. E que me retornam em forma de serviços.
+Previdência privada:
+    desc: Parte do Bruto Total que vai para previdência privada
     contas:
         - 5590 Prev. Privada Básica
 
@@ -131,9 +137,13 @@ Realocações e Serviços:
                 - 3913 Contrib.Patrocinadora
             demonstrativo_regex:
                 de: ' \(outros\)$'
-                para: ''
 
 
+
+# Deve resultar em valor negativo pois são descontos ao Bruto Total
+FGTS:
+    desc: Parte do Bruto Total que vai para FGTS
+    contas:
         - ✨ FGTS realocado:
             multiplicador: 1
             origem:
@@ -141,25 +151,36 @@ Realocações e Serviços:
                 - 1331 FGTS RecMes - 13Sal
             demonstrativo_regex:
                 de: ' \(outros\)$'
-                para: ''
 
 
-        - ✨ Pagamento do plano de saúde para dependentes:
+
+# Deve resultar em valor negativo pois são descontos ao Bruto Total
+Seguro saúde:
+    desc: Pago ao plano de saúde
+    contas:
+        - 3781 Bradesco - Desconto Dependente:
+            proporcional: False
+        - ✨ Subsídio do plano de saúde para dependentes:
             multiplicador: 10
             origem:
                 - 3781 Bradesco - Desconto Dependente
             demonstrativo_regex:
                 de: ' \(outros\)$'
-                para: ''
 
 
+
+# Deve resultar em valor negativo pois são descontos ao Bruto Total
+Vale:
+    desc: Valores que foram realocados para o vale
+    contas:
+        - 3179 VA - DESCONTO:
+            proporcional: False
         - ✨ Realocação do Vale:
             multiplicador: 10
             origem:
                 - 3179 VA - DESCONTO
             demonstrativo_regex:
                 de: ' \(outros\)$'
-                para: ''
 
 
 
@@ -167,10 +188,6 @@ Realocações e Serviços:
 Co-participações:
     desc: Valores subtraídos do salário e que pagam por certos serviços como plano de saúde, parcela do vale etc
     contas:
-        - 3179 VA - DESCONTO:
-            proporcional: False
-        - 3781 Bradesco - Desconto Dependente:
-            proporcional: False
         - 3783 Bradesco - COPARTICIPAÇÃO TITULAR:
             proporcional: False
         - 3784 BRADESCO - COPARTICIPAÇÃO DEPENDENT:
@@ -180,6 +197,7 @@ Co-participações:
 
 
 
+# Deve resultar em valor negativo pois são descontos ao Bruto Total
 Impostos:
     desc: Descontos do governo, IR, INSS etc
     contas:
@@ -194,17 +212,17 @@ Impostos:
 Ganho Real:
     desc: O Bruto Total menos impostos e co-participações
     categorias:
-        - Bruto Total
         - Co-participações
         - Impostos
+        - Bruto Total
 
 
 
 Depósito Bancário:
     desc: Valores que efetivamente são depositados na conta bancária
     categorias:
+        - Vale
+        - Seguro saúde
+        - FGTS
+        - Previdência privada
         - Ganho Real
-        - Realocações e Serviços
-
-
-
