@@ -688,7 +688,7 @@ def calcula_sinteticas(demonstrativos, sinteticas):
     demonstrativo, mas que são úteis para contabilidade.
     """
 
-    for _,d in demonstrativos.items():
+    for d in demonstrativos.values():
         if hasattr(d,'contabil'):
             contas_sinteticas = [
                 (
@@ -705,7 +705,7 @@ def calcula_sinteticas(demonstrativos, sinteticas):
                         demonstrativo=lambda table: (
                             table.demonstrativo.str.replace(
                                 detalhes['demonstrativo_regex']['de'],
-                                detalhes['demonstrativo_regex']['para'],
+                                detalhes['demonstrativo_regex']['para'] if 'para' in detalhes['demonstrativo_regex'] else '',
                                 regex=True
                             )
                             if 'demonstrativo_regex' in detalhes
@@ -733,7 +733,7 @@ def categorização(demonstrativos, contas_categorias, agrupamentos):
     """
     sem_categoria = None
 
-    for _,d in demonstrativos.items():
+    for d in demonstrativos.values():
         if hasattr(d,'contabil'):
             d.contabil = (
                 d.contabil
@@ -793,108 +793,6 @@ def categorização(demonstrativos, contas_categorias, agrupamentos):
     por demonstrativo. Vou mostrar um warning para contas que não consegui
     categorizar.
     """
-    contas_categorias = (
-        pathlib.Path(contas_categorias).read_text()
-        if contas_categorias is not None
-        else """
-            # Valores que me descontam para benefícios
-            Co-participações:
-                - 3179 VA - DESCONTO
-                - 3781 Bradesco - Desconto Dependente
-                - 3783 Bradesco - COPARTICIPAÇÃO TITULAR
-                - 3784 BRADESCO - COPARTICIPAÇÃO DEPENDENT
-                - 5321 Seguro de Vida Desc.Autorizado
-
-
-
-            # Descontos do governo
-            Impostos:
-                - 5560 INSS
-                - 9960 INSS 13Salário
-                - 5500 IR Retido
-                - 5250 IR Retido 13Sal
-                - 5550 IR Retido Par Lucros
-
-
-            # Horas extras
-            Horas extras:
-                - 1606 Horas Extras 70%
-                - 3257 Banco de Horas 70%
-                - 1804 Adicional Noturno 40 %
-                - 0502 DSR (H.E./Adic.Not.)
-                - 1611 Horas Extras 110%
-
-
-
-            # Valores que são descontados do líquido mensal, mas que eu recebo de outros jeitos
-            Alocações:
-                - 5590 Prev. Privada Básica
-
-
-
-            # Benefícios que recebo de outras formas, tangíveis e intangíveis
-            Benefícios:
-                - 999 Carro
-
-
-                - ✨ Previdência patrocinadora:
-                    multiplicador: -1
-                    origem:
-                        - 3913 Contrib.Patrocinadora
-                    demonstrativo_regex:
-                        de: ' \\(outros\\)$'
-                        para: ''
-
-
-                - ✨ FGTS recolhido:
-                    multiplicador: -1
-                    origem:
-                        - 1330 FGTS RecMes - Remun
-                        - 1331 FGTS RecMes - 13Sal
-                    demonstrativo_regex:
-                        de: ' \\(outros\\)$'
-                        para: ''
-
-
-                - ✨ Saúde dependente:
-                    multiplicador: -10
-                    origem:
-                        - 3781 Bradesco - Desconto Dependente
-                    demonstrativo_regex:
-                        de: ' \\(outros\\)$'
-                        para: ''
-
-
-
-
-
-            # Benefícios que recebo em dinheiro mas que não fazem parte do salário em si
-            Benefícios líquidos:
-                - 3259 AJUDA DE CUSTO HOME OFFICE
-
-
-                - ✨ Vale:
-                    multiplicador: -10
-                    origem:
-                        - 3179 VA - DESCONTO
-                    demonstrativo_regex:
-                        de: ' \\(outros\\)$'
-                        para: ''
-
-
-
-            # Outros valores
-            Bruto:
-                - 0010 Salário Base
-                - 2820 Adiant Quinzenal
-                - 2821 Adiant Quinzenal
-                - 0512 13º Salário - 2ª Parcela
-                - 0508 13º Salário - Adiantamento
-                - 0514 Desc. 13º Salário - Adiantamento
-                - 0517 13º Salário - Média
-                - 3066 PLR
-        """
-    )
 
     contas_categorias = types.SimpleNamespace(**yaml.safe_load(contas_categorias))
 
@@ -910,7 +808,7 @@ def categorização(demonstrativos, contas_categorias, agrupamentos):
 
     demonstrativos=calcula_sinteticas(demonstrativos, sinteticas)
 
-    for _,d in demonstrativos.items():
+    for d in demonstrativos.values():
         if hasattr(d,'contabil'):
             d.contabil = (
                 d.contabil
@@ -1104,7 +1002,7 @@ def sumario(contabilidade, agrupamentos, colunas, resample=None, format=True):
 
 
 
-def sankey(sumário,agrupamentos):
+def sankey(sumário, agrupamentos, height=800):
     """
     Cria um gráfico Sankey com base no sumário de demonstrativos.
     sumário é um dict simples com categoria->valor.
@@ -1154,12 +1052,12 @@ def sankey(sumário,agrupamentos):
 
     return plotly.graph_objects.Figure(
         plotly.graph_objects.Sankey(
-            arrangement = "fixed",
+            # arrangement = "fixed",
             valueformat = "0,.2f",
             # valueprefix = "R$ ",
             node=dict(
                 label=inode_val,
-                pad=200,
+                pad=150,
                 thickness=20,
                 sort="input"
             ),
@@ -1168,6 +1066,10 @@ def sankey(sumário,agrupamentos):
                 target  = [inode.index(con[1]) for con in conexões],
                 value   = [con[2]              for con in conexões]
             ),
+        ),
+        layout=dict(
+            height=height,
+            margin=dict(t=40, b=40, l=40, r=40)
         )
     )
 
